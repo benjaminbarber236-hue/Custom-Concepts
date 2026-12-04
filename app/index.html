@@ -278,7 +278,7 @@ dialog#sheet::backdrop { background: rgba(10, 18, 15, .45); }
 'use strict';
 
 // ---------- Constants ----------
-const APP_VERSION = 'Dec 4 · password reset';
+const APP_VERSION = 'Dec 4 · clearer errors';
 const STAGES = [
   { id: 'lead', label: 'New lead', short: 'Lead', sec: 'sales' },
   { id: 'consult', label: 'Sales calls', short: 'Sales', sec: 'sales' },
@@ -625,7 +625,7 @@ function render() {
 
 function loadingNote() {
   if (S.mode === 'live' && S.user && !S.localReady) return `<div class="banner warn"><strong>Couldn’t open the jobs saved on this device.</strong><span>Close the app fully (swipe it away) and open it again. ${navigator.onLine ? 'Anything you change now still syncs while you have service.' : 'Wait until you have service before making changes.'}</span></div>`;
-  if (S.syncError && navigator.onLine) return `<div class="banner warn"><strong>Can’t sync right now.</strong><span>Your changes are safe on this device and will sync once this is fixed. (${esc(S.syncError)})</span></div>`;
+  if (S.syncError && navigator.onLine) return `<div class="banner warn"><strong>Can’t sync right now.</strong><span>Your changes are safe on this device and will sync once this is fixed. ${/load failed|failed to fetch|network|fetch/i.test(S.syncError) ? 'Your database may be paused: open supabase.com, go to your project and tap <strong>Restore project</strong>.' : `(${esc(S.syncError)})`}</span></div>`;
   if (!S.loaded) return navigator.onLine ? `<div class="banner"><span>Loading your jobs…</span></div>` : `<div class="banner warn"><strong>You’re offline.</strong><span>Your jobs will appear once this device connects for the first time.</span></div>`;
   return '';
 }
@@ -667,13 +667,15 @@ function viewSignIn() {
   <button class="link-btn small" data-act="signup">Create a new account instead</button>`;
 }
 
+const UNREACHABLE = 'Can’t reach your database. If you have service, it may be paused: open supabase.com, go to your project and tap Restore project.';
+const isNetErr = (e) => !!e && (e.status === 0 || /load failed|failed to fetch|network|fetch/i.test(e.message || '') || e.name === 'AuthRetryableFetchError');
 // ----- Forgot password: sign in with a one-time link from email, then set a new password -----
 async function sendSignInEmail() {
   const email = ($('#si-email') && $('#si-email').value.trim()) || (S.reset && S.reset.email) || '';
   if (!email) { toast('Type your email in the Email box first.'); $('#si-email') && $('#si-email').focus(); return; }
   if (!navigator.onLine) { toast('You need service to get the email.'); return; }
   const { error } = await S.sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
-  if (error) { toast(/rate|limit|seconds/i.test(error.message) ? 'Too many emails in a row. Wait a few minutes and try again.' : /not found|signups/i.test(error.message) ? 'There’s no account with that email.' : error.message); return; }
+  if (error) { toast(isNetErr(error) ? UNREACHABLE : /rate|limit|seconds/i.test(error.message) ? 'Too many emails in a row. Wait a few minutes and try again.' : /not found|signups/i.test(error.message) ? 'There’s no account with that email.' : error.message); return; }
   S.reset = { email, sent: true };
   render();
   toast('Email sent');
@@ -1946,7 +1948,7 @@ document.addEventListener('submit', async (e) => {
     const email = $('#si-email').value.trim(), password = $('#si-pass').value;
     if (!email || !password) { toast('Enter your email and password.'); return; }
     const { data, error } = await S.sb.auth.signInWithPassword({ email, password });
-    if (error) { toast(/confirm/i.test(error.message) ? 'Tap the link in the email from Supabase first, then sign in.' : 'That email and password didn’t work.'); return; }
+    if (error) { toast(isNetErr(error) ? UNREACHABLE : /confirm/i.test(error.message) ? 'Tap the link in the email from Supabase first, then sign in.' : 'That email and password didn’t work.'); return; }
     openUser(data.user);
   }
 });
