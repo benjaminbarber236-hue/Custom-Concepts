@@ -278,7 +278,7 @@ dialog#sheet::backdrop { background: rgba(10, 18, 15, .45); }
 'use strict';
 
 // ---------- Constants ----------
-const APP_VERSION = 'Nov 23 · offline';
+const APP_VERSION = 'Dec 4 · password reset';
 const STAGES = [
   { id: 'lead', label: 'New lead', short: 'Lead', sec: 'sales' },
   { id: 'consult', label: 'Sales calls', short: 'Sales', sec: 'sales' },
@@ -651,10 +651,55 @@ function viewSignIn() {
       <div class="field"><label for="si-email">Email</label><input id="si-email" type="email" autocomplete="username" autocapitalize="off"></div>
       <div class="field"><label for="si-pass">Password</label><input id="si-pass" type="password" autocomplete="current-password"></div>
       <button class="btn primary big" type="submit" data-mode="in">Sign in</button>
-      <button class="btn big" type="button" data-act="signup">Create my account</button>
+      <button class="btn big" type="button" data-act="forgot">Forgot password?</button>
     </form>
   </div>
-  <p class="small muted">Use the same email and password on your phone, iPad and computer to see the same jobs.</p>`;
+  ${S.reset && S.reset.sent ? `<div class="card next">
+    <h2>Check your email</h2>
+    <p>We sent a sign-in email to <strong>${esc(S.reset.email)}</strong> (check Spam too). <strong>Don’t tap the link in it.</strong> Press and hold the link, tap <strong>Copy Link</strong>, then come back and paste it here.</p>
+    <form id="link-form" class="section" novalidate>
+      <div class="field"><label for="ml-link">Link from the email</label><textarea id="ml-link" rows="3" placeholder="Press here, then Paste" autocapitalize="off" spellcheck="false"></textarea></div>
+      <button class="btn primary big" type="submit">Sign in with this link</button>
+    </form>
+    <button class="link-btn" data-act="forgot">Send another email</button>
+  </div>` : ''}
+  <p class="small muted">Use the same email and password on your phone, iPad and computer to see the same jobs.</p>
+  <button class="link-btn small" data-act="signup">Create a new account instead</button>`;
+}
+
+// ----- Forgot password: sign in with a one-time link from email, then set a new password -----
+async function sendSignInEmail() {
+  const email = ($('#si-email') && $('#si-email').value.trim()) || (S.reset && S.reset.email) || '';
+  if (!email) { toast('Type your email in the Email box first.'); $('#si-email') && $('#si-email').focus(); return; }
+  if (!navigator.onLine) { toast('You need service to get the email.'); return; }
+  const { error } = await S.sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+  if (error) { toast(/rate|limit|seconds/i.test(error.message) ? 'Too many emails in a row. Wait a few minutes and try again.' : /not found|signups/i.test(error.message) ? 'There’s no account with that email.' : error.message); return; }
+  S.reset = { email, sent: true };
+  render();
+  toast('Email sent');
+}
+function parseSignInLink(text) {
+  let t = String(text || '').trim();
+  if (/^\d{6}$/.test(t)) return { code: t };
+  for (let i = 0; i < 3; i++) { try { const d = decodeURIComponent(t); if (d === t) break; t = d; } catch (e) { break; } }
+  const token = (t.match(/[?&#]token(?:_hash)?=([A-Za-z0-9_\-.]+)/) || [])[1];
+  const type = (t.match(/[?&#]type=([a-z_]+)/) || [])[1] || 'magiclink';
+  return token ? { token_hash: token, type } : null;
+}
+async function signInWithLink(text) {
+  const parsed = parseSignInLink(text);
+  if (!parsed) { toast('That doesn’t look like the link from the email. Copy it again.'); return; }
+  const { data, error } = parsed.code
+    ? await S.sb.auth.verifyOtp({ email: S.reset.email, token: parsed.code, type: 'email' })
+    : await S.sb.auth.verifyOtp({ token_hash: parsed.token_hash, type: parsed.type });
+  if (error || !data || !data.session) { toast('That link didn’t work. It may be used up or expired. Tap “Send another email”.'); return; }
+  const d = await form({ title: 'Set a new password', intro: '<p class="sheet-context">You’re signed in. Pick a new password for next time, and let your phone save it.</p>', fields: [{ name: 'pw', label: 'New password', type: 'password', hint: 'At least 6 characters.' }], submit: 'Save password' });
+  if (d && d.pw) {
+    if (d.pw.length < 6) toast('Too short, so it wasn’t changed. You can sign in with a new link anytime.');
+    else { const { error: e2 } = await S.sb.auth.updateUser({ password: d.pw }); toast(e2 ? 'Couldn’t save the new password: ' + e2.message : 'New password saved'); }
+  }
+  S.reset = null;
+  openUser(data.user);
 }
 
 // ----- Today -----
@@ -1797,6 +1842,7 @@ document.addEventListener('click', (ev) => {
     case 'cal-new': return makeCalendarLink(true);
     case 'cal-retry': S.cal = null; return render();
     case 'signup': return signUp();
+    case 'forgot': return sendSignInEmail();
     case 'erase': return eraseAll();
   }
   if (!j) return;
@@ -1874,7 +1920,7 @@ async function start() {
   const cfg = config();
   if (!cfg || !cfg.url) { S.mode = 'setup'; return render(); }
   if (!window.supabase) { S.mode = 'signin'; S.msg = 'The app couldn’t finish loading. Connect to the internet and reopen it once.'; return render(); }
-  S.sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+  S.sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'implicit' } });
   render();
   let session = null;
   try { const { data } = await S.sb.auth.getSession(); session = data && data.session; } catch (e) { console.error(e); }
@@ -1894,6 +1940,7 @@ document.addEventListener('submit', async (e) => {
     try { localStorage.setItem(CFG_KEY, JSON.stringify({ url, key })); } catch (err) {}
     return start();
   }
+  if (e.target.id === 'link-form') { e.preventDefault(); return signInWithLink($('#ml-link').value); }
   if (e.target.id === 'signin-form') {
     e.preventDefault();
     const email = $('#si-email').value.trim(), password = $('#si-pass').value;
