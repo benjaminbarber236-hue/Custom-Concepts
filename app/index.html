@@ -278,7 +278,7 @@ dialog#sheet::backdrop { background: rgba(10, 18, 15, .45); }
 'use strict';
 
 // ---------- Constants ----------
-const APP_VERSION = 'Dec 4 · clearer errors';
+const APP_VERSION = 'Dec 10 · work on device';
 const STAGES = [
   { id: 'lead', label: 'New lead', short: 'Lead', sec: 'sales' },
   { id: 'consult', label: 'Sales calls', short: 'Sales', sec: 'sales' },
@@ -395,7 +395,7 @@ const idb = (() => {
     t.onerror = () => rej(t.error);
     t.onabort = () => rej(t.error);
   }));
-  return { get: (s, k) => tx(s, 'readonly', (o) => o.get(k)), set: (s, k, v) => tx(s, 'readwrite', (o) => o.put(v, k)), del: (s, k) => tx(s, 'readwrite', (o) => o.delete(k)) };
+  return { keys: (s) => tx(s, 'readonly', (o) => o.getAllKeys()), get: (s, k) => tx(s, 'readonly', (o) => o.get(k)), set: (s, k, v) => tx(s, 'readwrite', (o) => o.put(v, k)), del: (s, k) => tx(s, 'readwrite', (o) => o.delete(k)) };
 })();
 
 let outbox = {};
@@ -438,7 +438,7 @@ const all = (coll) => [...S[coll].values()];
 let syncing = false, syncAgain = false;
 function syncSoon(ms = 400) { clearTimeout(syncSoon.t); syncSoon.t = setTimeout(sync, ms); }
 async function sync() {
-  if (!S.sb || !S.user || S.mode !== 'live' || !navigator.onLine) { schedule(); return; }
+  if (!S.sb || !S.user || S.mode !== 'live' || S.offlineOnly || !navigator.onLine) { schedule(); return; }
   if (syncing) { syncAgain = true; return; }
   syncing = true;
   try {
@@ -624,6 +624,7 @@ function render() {
 }
 
 function loadingNote() {
+  if (S.offlineOnly && S.mode === 'live') return `<div class="banner warn"><strong>Working on this device only.</strong><span>Your changes are saved on this phone and will sync after you sign in again. <button class="link-btn" data-act="signin-again">Sign in</button></span></div>`;
   if (S.mode === 'live' && S.user && !S.localReady) return `<div class="banner warn"><strong>Couldn’t open the jobs saved on this device.</strong><span>Close the app fully (swipe it away) and open it again. ${navigator.onLine ? 'Anything you change now still syncs while you have service.' : 'Wait until you have service before making changes.'}</span></div>`;
   if (S.syncError && navigator.onLine) return `<div class="banner warn"><strong>Can’t sync right now.</strong><span>Your changes are safe on this device and will sync once this is fixed. ${/load failed|failed to fetch|network|fetch/i.test(S.syncError) ? 'Your database may be paused: open supabase.com, go to your project and tap <strong>Restore project</strong>.' : `(${esc(S.syncError)})`}</span></div>`;
   if (!S.loaded) return navigator.onLine ? `<div class="banner"><span>Loading your jobs…</span></div>` : `<div class="banner warn"><strong>You’re offline.</strong><span>Your jobs will appear once this device connects for the first time.</span></div>`;
@@ -654,6 +655,11 @@ function viewSignIn() {
       <button class="btn big" type="button" data-act="forgot">Forgot password?</button>
     </form>
   </div>
+  ${(S.localIds || []).length ? `<div class="card next">
+    <h2>Keep working on this device</h2>
+    <p>Can’t sign in right now? Use the jobs already saved on this phone. Anything you change is kept here and syncs once you’re signed in again.</p>
+    <button class="btn big" data-act="local-mode">Keep working on this device</button>
+  </div>` : ''}
   ${S.reset && S.reset.sent ? `<div class="card next">
     <h2>Check your email</h2>
     <p>We sent a sign-in email to <strong>${esc(S.reset.email)}</strong> (check Spam too). <strong>Don’t tap the link in it.</strong> Press and hold the link, tap <strong>Copy Link</strong>, then come back and paste it here.</p>
@@ -1845,6 +1851,8 @@ document.addEventListener('click', (ev) => {
     case 'cal-retry': S.cal = null; return render();
     case 'signup': return signUp();
     case 'forgot': return sendSignInEmail();
+    case 'local-mode': return localMode();
+    case 'signin-again': persistNow().then(() => { S.mode = 'signin'; S.offlineOnly = false; render(); }); return;
     case 'erase': return eraseAll();
   }
   if (!j) return;
@@ -1929,8 +1937,17 @@ async function start() {
   if (session) return openUser(session.user);
   const u = storedUser();
   if (u && !navigator.onLine) return openUser(u); // offline: keep working with what's on this device
+  // Jobs saved on this device from an earlier sign-in, so they can still be used if signing in isn't possible.
+  try { S.localIds = ((await idb.keys('kv')) || []).filter((k) => String(k).startsWith('state:')).map((k) => String(k).slice(6)); } catch (e) { S.localIds = []; }
   S.mode = 'signin';
   render();
+}
+async function localMode() {
+  const id = (S.localIds || [])[0];
+  if (!id) return;
+  S.offlineOnly = true;
+  await openUser({ id, email: '' });
+  toast('Working on this device. Sign in again later to sync.');
 }
 
 document.addEventListener('submit', async (e) => {
@@ -1949,6 +1966,7 @@ document.addEventListener('submit', async (e) => {
     if (!email || !password) { toast('Enter your email and password.'); return; }
     const { data, error } = await S.sb.auth.signInWithPassword({ email, password });
     if (error) { toast(isNetErr(error) ? UNREACHABLE : /confirm/i.test(error.message) ? 'Tap the link in the email from Supabase first, then sign in.' : 'That email and password didn’t work.'); return; }
+    S.offlineOnly = false;
     openUser(data.user);
   }
 });
