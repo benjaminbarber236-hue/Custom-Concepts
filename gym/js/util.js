@@ -142,6 +142,7 @@ window.L = window.L || {};
   // Inside a claude.ai artifact files go through the downloads capability (the viewer confirms);
   // elsewhere a normal browser download.
   async function download(name, text, type) {
+    if (L.DEMO) { toast('Files can’t be saved in the demo.'); return false; }
     if (L.downloads) {
       try { const r = await L.downloads.save({ filename: name, data: text }); return r !== 'cancelled'; } catch (e) { if (e && e.code === 'cancelled') return false; toast('Could not save the file here.'); return false; }
     }

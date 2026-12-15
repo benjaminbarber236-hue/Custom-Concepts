@@ -52,6 +52,7 @@
         <a href="#/settings" class="icon-btn" aria-label="Settings">${icon('gear')}</a>
       </header>
 
+      ${L.DEMO ? `<p class="card notice small">Demo with 8 weeks of sample workouts. Try anything; nothing is saved.</p>` : ''}
       ${needBackup ? `<section class="card notice"><p><b>Save a backup.</b> Your log lives only on this phone. Keep a copy somewhere safe.</p><div class="row"><button class="btn primary sm" data-act="backup">Save backup</button></div></section>` : ''}
 
       ${cur ? `<a href="#/workout" class="card live-card">
