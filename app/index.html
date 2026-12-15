@@ -278,7 +278,7 @@ dialog#sheet::backdrop { background: rgba(10, 18, 15, .45); }
 'use strict';
 
 // ---------- Constants ----------
-const APP_VERSION = 'Dec 15 · hours';
+const APP_VERSION = 'Dec 15 · time in/out';
 const STAGES = [
   { id: 'lead', label: 'New lead', short: 'Lead', sec: 'sales' },
   { id: 'consult', label: 'Sales calls', short: 'Sales', sec: 'sales' },
@@ -971,7 +971,7 @@ function viewMore() {
     </div></section>
   <section class="section"><h2>Hours</h2>
     <div class="card next">
-      ${(() => { const t = hoursTotals(periodOf(today())); return `<p class="small muted">${esc(periodLabel(periodOf(today())))}</p><p><strong>Installing ${fmtHM(t.install)}</strong> · <strong>Selling ${fmtHM(t.sales)}</strong> · Total ${fmtHM(t.install + t.sales)}</p>`; })()}
+      ${(() => { const t = hoursTotals(periodOf(today())); return `<p class="small muted">${esc(periodLabel(periodOf(today())))}</p><p><strong>Installing ${fmtHM(t.install)}</strong> · <strong>Selling ${fmtHM(t.sales)}</strong> · Total ${fmtHM(t.install + t.sales)}</p><p class="small muted">This week (${esc(weekLabel(weekStartOf(today())))}): ${fmtHM(weekTotals(weekStartOf(today())).install + weekTotals(weekStartOf(today())).sales)}</p>`; })()}
       <div class="btn-row"><button class="btn primary" data-act="hours-log">Log today</button><a class="btn" href="#hours">See all hours</a></div>
     </div></section>
   <section class="section"><h2>Map pins</h2>
@@ -1274,27 +1274,89 @@ function shiftPeriod(p, n) {
   return { y, m, half };
 }
 const hoursId = (d) => 'h' + d.replace(/-/g, '');
-function hoursDays(p) {
-  const [a, b] = periodRange(p);
-  return all('hours').filter((h) => h.date >= a && h.date <= b).sort((x, y) => x.date.localeCompare(y.date));
+const DEFAULT_IN = '07:30', DEFAULT_OUT = '16:30';
+const weekStartOf = (d) => addDays(d, -parseDay(d).getDay()); // weeks run Sunday to Saturday
+function weekLabel(ws, withYear) {
+  const we = addDays(ws, 6), a = parseDay(ws), b = parseDay(we);
+  const txt = a.getMonth() === b.getMonth() ? `${a.toLocaleDateString(undefined, { month: 'short' })} ${a.getDate()}–${b.getDate()}` : `${fmtDay(ws, { month: 'short', day: 'numeric' })} – ${fmtDay(we, { month: 'short', day: 'numeric' })}`;
+  return txt + (withYear ? `, ${b.getFullYear()}` : '');
 }
-function hoursTotals(p) {
-  return hoursDays(p).reduce((t, h) => ({ install: t.install + (h.install || 0), sales: t.sales + (h.sales || 0), days: t.days + 1 }), { install: 0, sales: 0, days: 0 });
+const hoursBetween = (a, b) => all('hours').filter((h) => h.date >= a && h.date <= b).sort((x, y) => x.date.localeCompare(y.date));
+const totalsOf = (list) => list.reduce((t, h) => ({ install: t.install + (h.install || 0), sales: t.sales + (h.sales || 0), days: t.days + 1 }), { install: 0, sales: 0, days: 0 });
+function hoursTotals(p) { const [a, b] = periodRange(p); return totalsOf(hoursBetween(a, b)); }
+const weekTotals = (ws) => totalsOf(hoursBetween(ws, addDays(ws, 6)));
+// The range on screen: a pay period (1st–15th / 16th–end) or a week.
+function hoursView() {
+  if (V.hview === 'week') {
+    const ws = V.hw || (V.hw = weekStartOf(today()));
+    return { a: ws, b: addDays(ws, 6), label: weekLabel(ws, parseDay(ws).getFullYear() !== new Date().getFullYear()), isNow: ws === weekStartOf(today()), title: `Week of ${weekLabel(ws, true)}`, now: 'this week' };
+  }
+  const p = V.hp || (V.hp = periodOf(today()));
+  const [a, b] = periodRange(p);
+  return { a, b, label: periodLabel(p, p.y !== new Date().getFullYear()), isNow: JSON.stringify(p) === JSON.stringify(periodOf(today())), title: `Pay period ${periodLabel(p, true)}`, now: 'this pay period' };
+}
+function shiftHours(n) {
+  if (V.hview === 'week') V.hw = addDays(V.hw || weekStartOf(today()), 7 * n);
+  else V.hp = shiftPeriod(V.hp || periodOf(today()), n);
+  render();
+}
+function minsBetween(tin, tout) {
+  if (!tin || !tout) return null;
+  const [h1, m1] = tin.split(':').map(Number), [h2, m2] = tout.split(':').map(Number);
+  let d = (h2 * 60 + m2) - (h1 * 60 + m1);
+  if (d < 0) d += 24 * 60; // past midnight
+  return d;
+}
+const inOut = (h) => (h.timeIn && h.timeOut ? `${fmtTime(h.timeIn)}–${fmtTime(h.timeOut)}` : '');
+
+// Time in / time out fill the Installing or Selling box by themselves.
+function hoursAutoFill() {
+  const g = (id) => document.getElementById(id);
+  const mins = minsBetween(g('f-tin') && g('f-tin').value, g('f-tout') && g('f-tout').value);
+  if (mins == null) return;
+  const forSel = (document.querySelector('[name="tfor"]:checked') || {}).value || 'install';
+  const target = forSel === 'sales' ? 'f-sales' : 'f-install', other = forSel === 'sales' ? 'f-install' : 'f-sales';
+  const prev = hoursForm.auto || {};
+  if (prev.field === other && g(other) && g(other).value === prev.value) g(other).value = ''; // move the auto-filled hours over
+  if (g(target)) g(target).value = fmtHM(mins);
+  hoursForm.auto = { field: target, value: fmtHM(mins) };
+}
+function hoursFillFor(date) {
+  const h = S.hours.get(hoursId(date));
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  const tfor = (h && h.timeFor) || 'install';
+  document.querySelectorAll('[name="tfor"]').forEach((r) => { r.checked = r.value === tfor; });
+  hoursForm.auto = null;
+  if (h) {
+    set('f-tin', h.timeIn || ''); set('f-tout', h.timeOut || '');
+    set('f-install', h.install ? fmtHM(h.install) : ''); set('f-sales', h.sales ? fmtHM(h.sales) : ''); set('f-note', h.note || '');
+    if (h.timeIn && h.timeOut) hoursForm.auto = { field: tfor === 'sales' ? 'f-sales' : 'f-install', value: fmtHM(minsBetween(h.timeIn, h.timeOut)) };
+  } else {
+    set('f-tin', DEFAULT_IN); set('f-tout', DEFAULT_OUT); set('f-install', ''); set('f-sales', ''); set('f-note', '');
+    hoursAutoFill();
+  }
 }
 async function hoursForm(date) {
-  const cur = S.hours.get(hoursId(date)) || {};
+  const cur = S.hours.get(hoursId(date));
   const val = (m) => (m ? fmtHM(m) : '');
+  const tfor = (cur && cur.timeFor) || 'install';
+  const values = cur
+    ? { date, tin: cur.timeIn || '', tout: cur.timeOut || '', tfor, install: val(cur.install), sales: val(cur.sales), note: cur.note || '' }
+    : { date, tin: DEFAULT_IN, tout: DEFAULT_OUT, tfor, install: fmtHM(minsBetween(DEFAULT_IN, DEFAULT_OUT)), sales: '', note: '' };
+  hoursForm.auto = values.tin && values.tout ? { field: tfor === 'sales' ? 'f-sales' : 'f-install', value: fmtHM(minsBetween(values.tin, values.tout)) } : null;
   hoursForm.open = true;
   const d = await form({
-    title: cur.date ? 'Edit hours' : 'Log hours',
-    values: { date, install: val(cur.install), sales: val(cur.sales), note: cur.note || '' },
+    title: cur ? 'Edit hours' : 'Log hours',
+    values,
     fields: [
       { name: 'date', label: 'Day', type: 'date', required: true },
+      [{ name: 'tin', label: 'Time in', type: 'time' }, { name: 'tout', label: 'Time out', type: 'time' }],
+      { name: 'tfor', label: 'Time in to out counts as', type: 'radios', options: [['install', 'Installing'], ['sales', 'Selling']] },
       [{ name: 'install', label: 'Installing', placeholder: '6:50' }, { name: 'sales', label: 'Selling', placeholder: '1:30' }],
       { name: 'note', label: 'Note (optional)', placeholder: 'e.g. Patterson Lot 14 install, 2 sales calls' },
     ],
-    intro: '<p class="sheet-context">Type hours and minutes, like <strong>6:50</strong> for 6 hours 50 minutes. Leave one blank if you didn’t do it that day.</p>',
-    extra: cur.date ? [['delete', 'Clear this day', 'danger']] : [],
+    intro: '<p class="sheet-context">Set your time in and out and the hours fill in by themselves. Or type hours straight into the boxes, like <strong>6:50</strong> for 6 hours 50 minutes.</p>',
+    extra: cur ? [['delete', 'Clear this day', 'danger']] : [],
     submit: 'Save hours',
   });
   hoursForm.open = false;
@@ -1304,31 +1366,50 @@ async function hoursForm(date) {
   if (isNaN(install) || isNaN(sales) || install > 24 * 60 || sales > 24 * 60) { toast('Use hours:minutes, like 6:50.'); return hoursForm(d.date || date); }
   if (!install && !sales && !d.note) { if (S.hours.has(hoursId(d.date))) del('hours', hoursId(d.date)); toast('Nothing to save'); return; }
   const prev = S.hours.get(hoursId(d.date));
-  put('hours', { ...(prev ? clone(prev) : {}), id: hoursId(d.date), date: d.date, install, sales, note: d.note });
-  V.hp = periodOf(d.date);
+  // Keep the clock times only if they still match the hours (typing hours by hand overrides them).
+  const span = minsBetween(d.tin, d.tout), forSales = d.tfor === 'sales';
+  const keepTimes = span != null && (forSales ? sales : install) === span;
+  put('hours', { ...(prev ? clone(prev) : {}), id: hoursId(d.date), date: d.date, install, sales, note: d.note, timeIn: keepTimes ? d.tin : '', timeOut: keepTimes ? d.tout : '', timeFor: d.tfor || 'install' });
+  V.hp = periodOf(d.date); V.hw = weekStartOf(d.date);
   toast(`Saved ${fmtHM(install + sales)} for ${fmtDay(d.date, { weekday: 'short', month: 'short', day: 'numeric' })}`);
 }
-function hoursSummary(p) {
-  const t = hoursTotals(p);
-  const lines = hoursDays(p).map((h) => `${fmtDay(h.date, { weekday: 'short', month: 'short', day: 'numeric' })}: ${[h.install ? `Installing ${fmtHM(h.install)}` : '', h.sales ? `Selling ${fmtHM(h.sales)}` : ''].filter(Boolean).join(', ') || '0:00'}${h.note ? ` (${h.note})` : ''}`);
-  return [`Hours ${periodLabel(p, true)}`, '', ...lines, '', `Installing: ${fmtHM(t.install)}`, `Selling: ${fmtHM(t.sales)}`, `Total: ${fmtHM(t.install + t.sales)} over ${t.days} ${t.days === 1 ? 'day' : 'days'}`].join('\n');
+const dayLine = (h) => [h.install ? `Installing ${fmtHM(h.install)}` : '', h.sales ? `Selling ${fmtHM(h.sales)}` : ''].filter(Boolean).join(', ') || '0:00';
+function hoursSummary() {
+  const v = hoursView();
+  const days = hoursBetween(v.a, v.b), t = totalsOf(days);
+  const lines = [];
+  let wk = '';
+  days.forEach((h) => {
+    const ws = weekStartOf(h.date);
+    if (V.hview !== 'week' && ws !== wk) { wk = ws; const wt = weekTotals(ws); lines.push(`Week of ${weekLabel(ws)} (whole week ${fmtHM(wt.install + wt.sales)})`); }
+    lines.push(`${fmtDay(h.date, { weekday: 'short', month: 'short', day: 'numeric' })}: ${dayLine(h)}${inOut(h) ? ` [${inOut(h)}]` : ''}${h.note ? ` (${h.note})` : ''}`);
+  });
+  return [`Hours, ${v.title}`, '', ...lines, '', `Installing: ${fmtHM(t.install)}`, `Selling: ${fmtHM(t.sales)}`, `Total: ${fmtHM(t.install + t.sales)} over ${t.days} ${t.days === 1 ? 'day' : 'days'}`].join('\n');
 }
 function viewHours() {
-  const p = V.hp || (V.hp = periodOf(today()));
-  const isNow = JSON.stringify(p) === JSON.stringify(periodOf(today()));
-  const t = hoursTotals(p);
-  const days = hoursDays(p);
-  const tile = (label, v, strong) => `<div class="card" style="padding:12px;display:flex;flex-direction:column;gap:2px;min-width:0"><span class="small muted">${label}</span><span class="num" style="font-family:var(--font-display);font-size:${strong ? 28 : 24}px;font-weight:700">${fmtHM(v)}</span></div>`;
+  const v = hoursView();
+  const days = hoursBetween(v.a, v.b), t = totalsOf(days);
+  const tile = (label, m, strong) => `<div class="card" style="padding:12px;display:flex;flex-direction:column;gap:2px;min-width:0"><span class="small muted">${label}</span><span class="num" style="font-family:var(--font-display);font-size:${strong ? 28 : 24}px;font-weight:700">${fmtHM(m)}</span></div>`;
+  const chip = (id, label) => `<button class="chip" data-act="hours-view" data-v="${id}" aria-pressed="${(V.hview || 'period') === id}">${label}</button>`;
+  // Days grouped by week, each with that week's total.
+  const weeks = new Map();
+  days.forEach((h) => { const ws = weekStartOf(h.date); if (!weeks.has(ws)) weeks.set(ws, []); weeks.get(ws).push(h); });
+  const row = (h) => `<button class="row" data-act="hours-day" data-d="${h.date}"><span class="when">${esc(fmtDay(h.date, { weekday: 'short' }))}<small>${esc(fmtDay(h.date, { month: 'short', day: 'numeric' }))}</small></span><span class="body"><span class="t num">${[h.install ? `Installing ${fmtHM(h.install)}` : '', h.sales ? `Selling ${fmtHM(h.sales)}` : ''].filter(Boolean).join(' · ') || '—'}</span>${inOut(h) || h.note ? `<span class="s">${esc([inOut(h), h.note].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="money num">${fmtHM((h.install || 0) + (h.sales || 0))}</span></button>`;
+  const groups = [...weeks.entries()].map(([ws, list]) => {
+    const wt = weekTotals(ws), shown = totalsOf(list);
+    const partial = V.hview !== 'week' && wt.days !== shown.days;
+    return `<div class="stage-group"><h3><span>Week of ${esc(weekLabel(ws))}</span><span class="num">${fmtHM(shown.install + shown.sales)}${partial ? ` <span class="small">(whole week ${fmtHM(wt.install + wt.sales)})</span>` : ''}</span></h3><div class="list">${list.map(row).join('')}</div></div>`;
+  }).join('');
   return `${loadingNote()}
   <a class="back" href="#more">${ICON.back}More</a>
   <header class="section-head"><h1>Hours</h1><button class="btn primary sm" data-act="hours-log">${ICON.plus}Log today</button></header>
-  <div class="week-nav"><button class="icon-btn" data-act="hours-period" data-n="-1" aria-label="Previous pay period">${ICON.prev}</button><strong>${esc(periodLabel(p, p.y !== new Date().getFullYear()))}</strong><button class="icon-btn" data-act="hours-period" data-n="1" aria-label="Next pay period">${ICON.next}</button></div>
-  ${isNow ? '' : '<button class="link-btn" data-act="hours-now" style="align-self:center">Back to this pay period</button>'}
+  <div class="chips">${chip('period', 'Pay period')}${chip('week', 'Week')}</div>
+  <div class="week-nav"><button class="icon-btn" data-act="hours-shift" data-n="-1" aria-label="Earlier">${ICON.prev}</button><strong>${esc(v.label)}</strong><button class="icon-btn" data-act="hours-shift" data-n="1" aria-label="Later">${ICON.next}</button></div>
+  ${v.isNow ? '' : `<button class="link-btn" data-act="hours-now" style="align-self:center">Back to ${v.now}</button>`}
   <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${tile('Installing', t.install)}${tile('Selling', t.sales)}${tile('Total', t.install + t.sales, true)}</div>
   <p class="small muted">${t.days} ${t.days === 1 ? 'day' : 'days'} logged</p>
-  ${days.length ? `<div class="list">${days.map((h) => `<button class="row" data-act="hours-day" data-d="${h.date}"><span class="when">${esc(fmtDay(h.date, { weekday: 'short' }))}<small>${esc(fmtDay(h.date, { month: 'short', day: 'numeric' }))}</small></span><span class="body"><span class="t num">${[h.install ? `Installing ${fmtHM(h.install)}` : '', h.sales ? `Selling ${fmtHM(h.sales)}` : ''].filter(Boolean).join(' · ') || '—'}</span>${h.note ? `<span class="s">${esc(h.note)}</span>` : ''}</span><span class="money num">${fmtHM((h.install || 0) + (h.sales || 0))}</span></button>`).join('')}</div>`
-    : `<div class="empty">No hours logged for ${esc(periodLabel(p))} yet. Tap <strong>Log today</strong>.</div>`}
-  ${days.length ? '<button class="btn" data-act="hours-copy">Copy summary</button><p class="small muted">Copies the days and totals as text, ready to paste into a text or email.</p>' : ''}
+  ${days.length ? groups : `<div class="empty">No hours logged for ${esc(v.label)} yet. Tap <strong>Log today</strong>.</div>`}
+  ${days.length ? '<button class="btn" data-act="hours-copy">Copy summary</button><p class="small muted">Copies the days, weekly totals and grand totals as text, ready to paste into a text or email.</p>' : ''}
   <p class="small muted">Tap a day to change it. To log a day you missed, tap <strong>Log today</strong> and change the date.</p>`;
 }
 
@@ -1944,9 +2025,10 @@ document.addEventListener('click', (ev) => {
     case 'cat-rename': return renameCategory(el.dataset.c);
     case 'hours-log': return hoursForm(today());
     case 'hours-day': return hoursForm(el.dataset.d);
-    case 'hours-period': V.hp = shiftPeriod(V.hp || periodOf(today()), Number(el.dataset.n)); return render();
-    case 'hours-now': V.hp = periodOf(today()); return render();
-    case 'hours-copy': return copyText(hoursSummary(V.hp || periodOf(today())));
+    case 'hours-shift': return shiftHours(Number(el.dataset.n));
+    case 'hours-now': V.hp = periodOf(today()); V.hw = weekStartOf(today()); return render();
+    case 'hours-view': V.hview = el.dataset.v; return render();
+    case 'hours-copy': return copyText(hoursSummary());
     case 'cal-make': return makeCalendarLink(false);
     case 'cal-new': return makeCalendarLink(true);
     case 'cal-retry': S.cal = null; return render();
@@ -1978,15 +2060,13 @@ document.addEventListener('keydown', (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.row[role=button]')) { e.preventDefault(); e.target.click(); }
 });
 document.addEventListener('input', (e) => {
+  if (hoursForm.open && (e.target.id === 'f-tin' || e.target.id === 'f-tout')) hoursAutoFill();
   if (e.target.id === 'q') { if (V.route === 'pins') V.pq = e.target.value; else V.q = e.target.value; render(); }
 });
 document.addEventListener('change', (e) => {
   // In the hours form, picking another day shows that day's hours (or empty boxes), never the previous day's.
-  if (e.target.id === 'f-date' && hoursForm.open && e.target.value) {
-    const h = S.hours.get(hoursId(e.target.value)) || {};
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
-    set('f-install', h.install ? fmtHM(h.install) : ''); set('f-sales', h.sales ? fmtHM(h.sales) : ''); set('f-note', h.note || '');
-  }
+  if (e.target.id === 'f-date' && hoursForm.open && e.target.value) hoursFillFor(e.target.value);
+  if (hoursForm.open && (e.target.id === 'f-tin' || e.target.id === 'f-tout' || e.target.name === 'tfor')) hoursAutoFill();
   if (e.target.id === 'import-file' && e.target.files[0]) { importFile(e.target.files[0]); e.target.value = ''; }
 });
 window.addEventListener('hashchange', () => { parseHash(); render(); });
