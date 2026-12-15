@@ -278,7 +278,7 @@ dialog#sheet::backdrop { background: rgba(10, 18, 15, .45); }
 'use strict';
 
 // ---------- Constants ----------
-const APP_VERSION = 'Dec 10 · work on device';
+const APP_VERSION = 'Dec 15 · hours';
 const STAGES = [
   { id: 'lead', label: 'New lead', short: 'Lead', sec: 'sales' },
   { id: 'consult', label: 'Sales calls', short: 'Sales', sec: 'sales' },
@@ -368,7 +368,7 @@ const ICON = {
 // ---------- Data ----------
 // Everything is kept on this device first (so the app works with no internet),
 // then synced to your own Supabase database whenever there's a connection.
-const S = { jobs: new Map(), events: new Map(), tasks: new Map(), pins: new Map(), meta: { contacts: [] }, loaded: false, mode: 'starting', sb: null, user: null, syncError: '', lastSync: '', msg: '' };
+const S = { jobs: new Map(), events: new Map(), tasks: new Map(), pins: new Map(), hours: new Map(), meta: { contacts: [] }, loaded: false, mode: 'starting', sb: null, user: null, syncError: '', lastSync: '', msg: '' };
 const BAKED = { url: 'https://zfdtnprrjhewdvepbovo.supabase.co', key: 'sb_publishable_gRPjEWbBBObRIwLcyvhvrw_Jo41UBPC' }; // Filled in once your database is set up, so every device just signs in.
 const CFG_KEY = 'jt-config';
 
@@ -406,7 +406,7 @@ function persistNow() {
   clearTimeout(persistT);
   // Never write before this device's saved data has been read, or unsent changes could be overwritten.
   if (!S.user || !S.localReady) return Promise.resolve();
-  return idb.set('kv', 'state:' + S.user.id, { jobs: all('jobs'), events: all('events'), tasks: all('tasks'), pins: all('pins'), meta: S.meta, outbox, lastPull })
+  return idb.set('kv', 'state:' + S.user.id, { jobs: all('jobs'), events: all('events'), tasks: all('tasks'), pins: all('pins'), hours: all('hours'), meta: S.meta, outbox, lastPull })
     .catch((e) => { console.error(e); toast('Couldn’t save on this device. It may be out of space.'); });
 }
 function persist() { clearTimeout(persistT); persistT = setTimeout(persistNow, 200); }
@@ -588,7 +588,7 @@ function syncBadge() {
 function parseHash() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('job-')) { V.route = 'job'; V.jobId = h.slice(4); }
-  else V.route = ['jobs', 'more', 'map', 'pins'].includes(h) ? h : 'today';
+  else V.route = ['jobs', 'more', 'map', 'pins', 'hours'].includes(h) ? h : 'today';
 }
 function go(h) { if (location.hash !== '#' + h) location.hash = h; else render(); }
 
@@ -608,6 +608,7 @@ function render() {
   else if (V.route === 'more') body = viewMore();
   else if (V.route === 'map') body = viewMap();
   else if (V.route === 'pins') body = viewPins();
+  else if (V.route === 'hours') body = viewHours();
   else body = viewToday();
   // Keep the search box (and what's typed in it) when the list re-renders.
   const search = $('#q');
@@ -615,7 +616,7 @@ function render() {
   const caret = search ? search.selectionStart : 0;
   app.innerHTML = head + body;
   if (hadFocus && $('#q')) { $('#q').focus(); try { $('#q').setSelectionRange(caret, caret); } catch (e) {} }
-  document.querySelectorAll('.tabbar a').forEach((a) => a.setAttribute('aria-current', a.dataset.tab === ({ job: 'jobs', pins: 'more' }[V.route] || V.route) ? 'page' : 'false'));
+  document.querySelectorAll('.tabbar a').forEach((a) => a.setAttribute('aria-current', a.dataset.tab === ({ job: 'jobs', pins: 'more', hours: 'more' }[V.route] || V.route) ? 'page' : 'false'));
   syncBadge();
   document.body.scrollTop = keepScroll ? y : 0;
   render.last = location.hash;
@@ -968,6 +969,11 @@ function viewMore() {
       <p class="small muted">${all('jobs').length} jobs · ${all('events').length} appointments · ${all('tasks').length} reminders${waiting ? ` · ${waiting} changes waiting` : ''}${S.lastSync ? ` · last synced ${esc(new Date(S.lastSync).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}` : ''}</p>
       <div class="btn-row"><button class="btn sm" data-act="sync-now">Sync now</button><button class="btn sm" data-act="signout">Sign out</button></div>
     </div></section>
+  <section class="section"><h2>Hours</h2>
+    <div class="card next">
+      ${(() => { const t = hoursTotals(periodOf(today())); return `<p class="small muted">${esc(periodLabel(periodOf(today())))}</p><p><strong>Installing ${fmtHM(t.install)}</strong> · <strong>Selling ${fmtHM(t.sales)}</strong> · Total ${fmtHM(t.install + t.sales)}</p>`; })()}
+      <div class="btn-row"><button class="btn primary" data-act="hours-log">Log today</button><a class="btn" href="#hours">See all hours</a></div>
+    </div></section>
   <section class="section"><h2>Map pins</h2>
     <div class="card next">
       ${(() => { const ps = all('pins'); const cats = new Set(ps.map((p) => p.category).filter(Boolean)); const fu = ps.filter((p) => p.status === 'follow').length;
@@ -1237,6 +1243,95 @@ const PIN_GROUPS = {
 function pinRow(p) {
   return `<button class="row" data-act="pin" data-id="${p.id}"><span class="pin-dot" style="background:${pinStatus(p.status).color}"></span><span class="body"><span class="t">${esc(pinName(p))}</span><span class="s">${esc([V.pgroup === 'category' ? '' : p.category, V.pgroup === 'status' ? '' : pinStatus(p.status).label, p.builder && V.pgroup !== 'builder' ? p.builder : '', p.address ? p.address.split(',')[0] : '', relDay((p.createdAt || nowISO()).slice(0, 10))].filter(Boolean).join(' · '))}</span></span><span class="end">${ICON.chev}</span></button>`;
 }
+// ----- Hours: installing and selling time per day, totaled for the 1st–15th and 16th–end of each month -----
+// Typed like 6:50 (6 hours 50 minutes). Also accepts 650, 6.50, 6.5 (six and a half) or just 6.
+function parseHM(v) {
+  let t = String(v || '').trim().toLowerCase().replace(/\s+/g, '');
+  if (!t) return 0;
+  t = t.replace(/(\d)h(ours?|rs?)?(\d)/, '$1:$3').replace(/h(ours?|rs?)?$/, '').replace(/m(in(ute)?s?)?$/, '');
+  let m;
+  if ((m = t.match(/^(\d{1,2}):(\d{0,2})$/))) { const mm = Number(m[2] || 0); return mm > 59 ? NaN : Number(m[1]) * 60 + mm; }
+  if ((m = t.match(/^(\d{1,2})[.,](\d)$/))) return Math.round((Number(m[1]) + Number(m[2]) / 10) * 60);
+  if ((m = t.match(/^(\d{1,2})[.,](\d{2})$/))) { const mm = Number(m[2]); return mm > 59 ? NaN : Number(m[1]) * 60 + mm; }
+  if ((m = t.match(/^(\d{1,2})(\d{2})$/))) { const mm = Number(m[2]); return mm > 59 ? NaN : Number(m[1]) * 60 + mm; }
+  if ((m = t.match(/^(\d{1,2})$/))) return Number(m[1]) * 60;
+  return NaN;
+}
+const fmtHM = (min) => `${Math.floor((min || 0) / 60)}:${pad((min || 0) % 60)}`;
+const periodOf = (d) => { const [y, m, day] = d.split('-').map(Number); return { y, m, half: day <= 15 ? 1 : 2 }; };
+const lastDay = (y, m) => new Date(y, m, 0).getDate();
+const periodRange = (p) => [`${p.y}-${pad(p.m)}-${p.half === 1 ? '01' : '16'}`, `${p.y}-${pad(p.m)}-${p.half === 1 ? '15' : pad(lastDay(p.y, p.m))}`];
+function periodLabel(p, withYear) {
+  const mon = new Date(p.y, p.m - 1, 1).toLocaleDateString(undefined, { month: 'short' });
+  return `${mon} ${p.half === 1 ? '1–15' : `16–${lastDay(p.y, p.m)}`}${withYear ? `, ${p.y}` : ''}`;
+}
+function shiftPeriod(p, n) {
+  let { y, m, half } = p;
+  for (let i = 0; i < Math.abs(n); i++) {
+    if (n > 0) { if (half === 1) half = 2; else { half = 1; m++; if (m > 12) { m = 1; y++; } } }
+    else { if (half === 2) half = 1; else { half = 2; m--; if (m < 1) { m = 12; y--; } } }
+  }
+  return { y, m, half };
+}
+const hoursId = (d) => 'h' + d.replace(/-/g, '');
+function hoursDays(p) {
+  const [a, b] = periodRange(p);
+  return all('hours').filter((h) => h.date >= a && h.date <= b).sort((x, y) => x.date.localeCompare(y.date));
+}
+function hoursTotals(p) {
+  return hoursDays(p).reduce((t, h) => ({ install: t.install + (h.install || 0), sales: t.sales + (h.sales || 0), days: t.days + 1 }), { install: 0, sales: 0, days: 0 });
+}
+async function hoursForm(date) {
+  const cur = S.hours.get(hoursId(date)) || {};
+  const val = (m) => (m ? fmtHM(m) : '');
+  hoursForm.open = true;
+  const d = await form({
+    title: cur.date ? 'Edit hours' : 'Log hours',
+    values: { date, install: val(cur.install), sales: val(cur.sales), note: cur.note || '' },
+    fields: [
+      { name: 'date', label: 'Day', type: 'date', required: true },
+      [{ name: 'install', label: 'Installing', placeholder: '6:50' }, { name: 'sales', label: 'Selling', placeholder: '1:30' }],
+      { name: 'note', label: 'Note (optional)', placeholder: 'e.g. Patterson Lot 14 install, 2 sales calls' },
+    ],
+    intro: '<p class="sheet-context">Type hours and minutes, like <strong>6:50</strong> for 6 hours 50 minutes. Leave one blank if you didn’t do it that day.</p>',
+    extra: cur.date ? [['delete', 'Clear this day', 'danger']] : [],
+    submit: 'Save hours',
+  });
+  hoursForm.open = false;
+  if (!d) return;
+  if (d._extra === 'delete') { del('hours', hoursId(date)); toast('Cleared'); return; }
+  const install = parseHM(d.install), sales = parseHM(d.sales);
+  if (isNaN(install) || isNaN(sales) || install > 24 * 60 || sales > 24 * 60) { toast('Use hours:minutes, like 6:50.'); return hoursForm(d.date || date); }
+  if (!install && !sales && !d.note) { if (S.hours.has(hoursId(d.date))) del('hours', hoursId(d.date)); toast('Nothing to save'); return; }
+  const prev = S.hours.get(hoursId(d.date));
+  put('hours', { ...(prev ? clone(prev) : {}), id: hoursId(d.date), date: d.date, install, sales, note: d.note });
+  V.hp = periodOf(d.date);
+  toast(`Saved ${fmtHM(install + sales)} for ${fmtDay(d.date, { weekday: 'short', month: 'short', day: 'numeric' })}`);
+}
+function hoursSummary(p) {
+  const t = hoursTotals(p);
+  const lines = hoursDays(p).map((h) => `${fmtDay(h.date, { weekday: 'short', month: 'short', day: 'numeric' })}: ${[h.install ? `Installing ${fmtHM(h.install)}` : '', h.sales ? `Selling ${fmtHM(h.sales)}` : ''].filter(Boolean).join(', ') || '0:00'}${h.note ? ` (${h.note})` : ''}`);
+  return [`Hours ${periodLabel(p, true)}`, '', ...lines, '', `Installing: ${fmtHM(t.install)}`, `Selling: ${fmtHM(t.sales)}`, `Total: ${fmtHM(t.install + t.sales)} over ${t.days} ${t.days === 1 ? 'day' : 'days'}`].join('\n');
+}
+function viewHours() {
+  const p = V.hp || (V.hp = periodOf(today()));
+  const isNow = JSON.stringify(p) === JSON.stringify(periodOf(today()));
+  const t = hoursTotals(p);
+  const days = hoursDays(p);
+  const tile = (label, v, strong) => `<div class="card" style="padding:12px;display:flex;flex-direction:column;gap:2px;min-width:0"><span class="small muted">${label}</span><span class="num" style="font-family:var(--font-display);font-size:${strong ? 28 : 24}px;font-weight:700">${fmtHM(v)}</span></div>`;
+  return `${loadingNote()}
+  <a class="back" href="#more">${ICON.back}More</a>
+  <header class="section-head"><h1>Hours</h1><button class="btn primary sm" data-act="hours-log">${ICON.plus}Log today</button></header>
+  <div class="week-nav"><button class="icon-btn" data-act="hours-period" data-n="-1" aria-label="Previous pay period">${ICON.prev}</button><strong>${esc(periodLabel(p, p.y !== new Date().getFullYear()))}</strong><button class="icon-btn" data-act="hours-period" data-n="1" aria-label="Next pay period">${ICON.next}</button></div>
+  ${isNow ? '' : '<button class="link-btn" data-act="hours-now" style="align-self:center">Back to this pay period</button>'}
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${tile('Installing', t.install)}${tile('Selling', t.sales)}${tile('Total', t.install + t.sales, true)}</div>
+  <p class="small muted">${t.days} ${t.days === 1 ? 'day' : 'days'} logged</p>
+  ${days.length ? `<div class="list">${days.map((h) => `<button class="row" data-act="hours-day" data-d="${h.date}"><span class="when">${esc(fmtDay(h.date, { weekday: 'short' }))}<small>${esc(fmtDay(h.date, { month: 'short', day: 'numeric' }))}</small></span><span class="body"><span class="t num">${[h.install ? `Installing ${fmtHM(h.install)}` : '', h.sales ? `Selling ${fmtHM(h.sales)}` : ''].filter(Boolean).join(' · ') || '—'}</span>${h.note ? `<span class="s">${esc(h.note)}</span>` : ''}</span><span class="money num">${fmtHM((h.install || 0) + (h.sales || 0))}</span></button>`).join('')}</div>`
+    : `<div class="empty">No hours logged for ${esc(periodLabel(p))} yet. Tap <strong>Log today</strong>.</div>`}
+  ${days.length ? '<button class="btn" data-act="hours-copy">Copy summary</button><p class="small muted">Copies the days and totals as text, ready to paste into a text or email.</p>' : ''}
+  <p class="small muted">Tap a day to change it. To log a day you missed, tap <strong>Log today</strong> and change the date.</p>`;
+}
+
 function viewPins() {
   V.pgroup = V.pgroup || 'category';
   const q = (V.pq || '').trim().toLowerCase();
@@ -1729,7 +1824,7 @@ async function jobMenu(j) {
 
 // ---------- Backup and import ----------
 async function exportBackup() {
-  const data = { app: 'job-tracker-2', exportedAt: nowISO(), jobs: all('jobs'), events: all('events'), tasks: all('tasks'), pins: all('pins'), contacts: S.meta.contacts || [] };
+  const data = { app: 'job-tracker-2', exportedAt: nowISO(), jobs: all('jobs'), events: all('events'), tasks: all('tasks'), pins: all('pins'), hours: all('hours'), contacts: S.meta.contacts || [] };
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
   const name = `job-tracker-backup-${today()}.json`;
   try {
@@ -1756,10 +1851,10 @@ async function importFile(file) {
   const show = (p, m) => { if (box) { box.hidden = false; bar.style.width = Math.round(p * 100) + '%'; msg.textContent = m; } };
   let d;
   try { d = JSON.parse(await file.text()); } catch (e) { toast('That file isn’t a backup file.'); return; }
-  let jobs = [], events = [], tasks = [], contacts = [], pins = [], fileData = {};
+  let jobs = [], events = [], tasks = [], contacts = [], pins = [], hours = [], fileData = {};
   if (!S.user) { toast('Sign in first.'); return; }
   if (d && d.app === 'job-tracker-2') {
-    ({ jobs = [], events = [], tasks = [], contacts = [], pins = [] } = d);
+    ({ jobs = [], events = [], tasks = [], contacts = [], pins = [], hours = [] } = d);
   } else if (d && Array.isArray(d.projects) && Array.isArray(d.contacts)) {
     fileData = d.fileData || {};
     const cById = new Map(d.contacts.map((c) => [c.id, c]));
@@ -1799,6 +1894,7 @@ async function importFile(file) {
   events.forEach((e) => put('events', e));
   tasks.forEach((t) => put('tasks', t));
   pins.forEach((x) => put('pins', x));
+  hours.forEach((x) => put('hours', x));
   if (contacts.length) { S.meta.contacts = contacts; enqueue('meta', 'contacts', { list: contacts }); }
   await persistNow();
   show(1, `Brought in ${jobs.length} jobs, ${events.length} appointments and ${tasks.length} reminders.${failed ? ` ${failed} files couldn’t be read.` : ''} ${navigator.onLine ? 'Syncing now.' : 'They’ll sync when you’re back online.'}`);
@@ -1846,6 +1942,11 @@ document.addEventListener('click', (ev) => {
     case 'pin-filter': M.filter = el.dataset.f; return render();
     case 'pin-group': V.pgroup = el.dataset.g; return render();
     case 'cat-rename': return renameCategory(el.dataset.c);
+    case 'hours-log': return hoursForm(today());
+    case 'hours-day': return hoursForm(el.dataset.d);
+    case 'hours-period': V.hp = shiftPeriod(V.hp || periodOf(today()), Number(el.dataset.n)); return render();
+    case 'hours-now': V.hp = periodOf(today()); return render();
+    case 'hours-copy': return copyText(hoursSummary(V.hp || periodOf(today())));
     case 'cal-make': return makeCalendarLink(false);
     case 'cal-new': return makeCalendarLink(true);
     case 'cal-retry': S.cal = null; return render();
@@ -1880,6 +1981,12 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'q') { if (V.route === 'pins') V.pq = e.target.value; else V.q = e.target.value; render(); }
 });
 document.addEventListener('change', (e) => {
+  // In the hours form, picking another day shows that day's hours (or empty boxes), never the previous day's.
+  if (e.target.id === 'f-date' && hoursForm.open && e.target.value) {
+    const h = S.hours.get(hoursId(e.target.value)) || {};
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    set('f-install', h.install ? fmtHM(h.install) : ''); set('f-sales', h.sales ? fmtHM(h.sales) : ''); set('f-note', h.note || '');
+  }
   if (e.target.id === 'import-file' && e.target.files[0]) { importFile(e.target.files[0]); e.target.value = ''; }
 });
 window.addEventListener('hashchange', () => { parseHash(); render(); });
@@ -1910,6 +2017,7 @@ async function openUser(user) {
     S.events = new Map((st.events || []).map((x) => [x.id, x]));
     S.tasks = new Map((st.tasks || []).map((x) => [x.id, x]));
     S.pins = new Map((st.pins || []).map((x) => [x.id, x]));
+    S.hours = new Map((st.hours || []).map((x) => [x.id, x]));
     S.meta = st.meta || { contacts: [] };
     outbox = st.outbox || {};
     lastPull = st.lastPull || '';
@@ -1983,7 +2091,7 @@ async function signOut() {
   if (Object.keys(outbox).length && !(await ask('Sign out?', 'Some changes haven’t synced yet. They stay on this device and sync next time you sign in here.', 'Sign out'))) return;
   await persistNow();
   try { await S.sb.auth.signOut(); } catch (e) {}
-  S.user = null; S.jobs = new Map(); S.events = new Map(); S.tasks = new Map(); S.pins = new Map(); M.fitted = false; S.meta = { contacts: [] }; outbox = {}; lastPull = ''; S.loaded = false;
+  S.user = null; S.jobs = new Map(); S.events = new Map(); S.tasks = new Map(); S.pins = new Map(); S.hours = new Map(); M.fitted = false; S.meta = { contacts: [] }; outbox = {}; lastPull = ''; S.loaded = false;
   S.mode = 'signin';
   render();
 }
