@@ -54,7 +54,7 @@
         <div class="row"><div><p class="muted small">Whole project</p><b class="big-pct">${pct(all.pct)}</b></div>
           <div class="right"><p class="muted small">${u.plural(all.done, 'step')} of ${all.total}</p>${cur ? `<p class="ink">Now: ${esc(cur.name)}</p>` : all.total ? '<p class="ink">All done!</p>' : ''}</div></div>
         ${bar(all.pct)}
-        ${db.phases.length ? `<ol class="phase-dots" aria-label="Sections" style="grid-template-columns:repeat(${db.phases.length},1fr)">${db.phases.map((ph, i) => `<li class="${i < curIdx ? 'done' : i === curIdx ? 'now' : ''}" title="${esc(ph.name)}"></li>`).join('')}</ol>` : ''}
+        ${db.phases.length ? `<ol class="phase-dots" aria-label="Goals" style="grid-template-columns:repeat(${db.phases.length},1fr)">${db.phases.map((ph, i) => `<li class="${i < curIdx ? 'done' : i === curIdx ? 'now' : ''}" title="${esc(ph.name)}"></li>`).join('')}</ol>` : ''}
         ${db.project.landBy || db.project.openBy ? `<div class="targets">${target(db.project.landBy, 'Buy land by')}${target(db.project.openBy, 'Open by')}</div>` : `<button class="link small" data-act="project">Set target dates</button>`}
       </section>
 
@@ -83,18 +83,18 @@
   }
 
   // ================= Steps =================
-  // Your own sections, each with its own steps. Add a step right in the section; the × deletes it (with Undo).
+  // Your own goals ("Buy the land"…), each with its own little steps. Add a step right under the goal; × deletes it (with Undo).
   function viewSteps() {
     const db = S.db, all = S.overall(), cur = S.currentPhase();
     if (!openPhases) openPhases = new Set(cur ? [cur.id] : db.phases.slice(0, 1).map((p) => p.id));
-    const addBtn = `<button class="btn primary sm" data-act="phase-new">${icon('plus')} Section</button>`;
+    const addBtn = `<button class="btn primary sm" data-act="phase-new">${icon('plus')} Goal</button>`;
     if (!db.phases.length) {
-      return `${head('Steps', 'Break the project into sections, then add the steps in each one.', addBtn)}
-        <div class="empty big">${icon('steps')}<p>No sections yet. Start with one, like <b>Find the land</b> or <b>Talk to the bank</b>, and add steps inside it.</p>
-          <button class="btn primary" data-act="phase-new">Add a section</button>
-          <button class="link small" data-act="starter">Or start from the suggested 8 sections</button></div>`;
+      return `${head('Steps', 'Add your big goals, like Buy the land, then the little steps under each one.', addBtn)}
+        <div class="empty big">${icon('steps')}<p>No goals yet. Start with one, like <b>Buy the land</b> or <b>Talk to the bank</b>, then add the little steps under it.</p>
+          <button class="btn primary" data-act="phase-new">Add a goal</button>
+          <button class="link small" data-act="starter">Or start from 8 suggested goals</button></div>`;
     }
-    return `${head('Steps', all.total ? `${u.plural(all.done, 'step')} done of ${all.total} · ${pct(all.pct)}` : 'Add steps to each section.', addBtn)}
+    return `${head('Steps', all.total ? `${u.plural(all.done, 'step')} done of ${all.total} · ${pct(all.pct)}` : 'Add little steps under each goal.', addBtn)}
       ${db.phases.map((ph, i) => {
         const pr = S.phaseProgress(ph.id), steps = S.phaseSteps(ph.id);
         const done = pr.total && pr.done === pr.total, now = cur && cur.id === ph.id;
@@ -106,10 +106,10 @@
           </summary>
           ${steps.length ? `<ul class="tasks">${steps.map((s) => stepRow(s, false, true)).join('')}</ul>` : ''}
           <form class="quick step-quick" data-form="quick-step" data-phase="${ph.id}" novalidate>
-            <input id="qs-${ph.id}" name="title" placeholder="Add a step…" autocomplete="off" enterkeyhint="done" aria-label="Add a step to ${esc(ph.name)}">
+            <input id="qs-${ph.id}" name="title" placeholder="Add a step…" autocomplete="off" enterkeyhint="done" aria-label="Add a little step to ${esc(ph.name)}">
             <button class="icon-btn" type="submit" aria-label="Add">${icon('plus')}</button>
           </form>
-          <div class="phase-foot"><button class="link small" data-act="phase-edit" data-id="${ph.id}">${icon('pen', 'sm')} Rename or delete section</button></div>
+          <div class="phase-foot"><button class="link small" data-act="phase-edit" data-id="${ph.id}">${icon('pen', 'sm')} Edit or delete goal</button></div>
         </details>`;
       }).join('')}
       <p class="footnote">Tap the pencil to change a step, its notes or due date. Tap × to delete it.</p>`;
@@ -118,22 +118,22 @@
   function phaseSheet(ph) {
     const isNew = !ph;
     u.sheet({
-      title: isNew ? 'New section' : 'Section',
-      submit: isNew ? 'Add section' : 'Save',
-      body: `<label class="field"><span>Name</span><input name="name" value="${esc(ph ? ph.name : '')}" autofocus placeholder="e.g. Find the land"></label>
+      title: isNew ? 'New goal' : 'Edit goal',
+      submit: isNew ? 'Add goal' : 'Save',
+      body: `<label class="field"><span>Name</span><input name="name" value="${esc(ph ? ph.name : '')}" autofocus placeholder="e.g. Buy the land"></label>
         ${isNew ? `<div class="chips">${P.PHASES.map((p) => `<button type="button" data-chip="${esc(p.name)}">${esc(p.name)}</button>`).join('')}</div>` : ''}`,
       onMount(form) { form.querySelectorAll('[data-chip]').forEach((b) => (b.onclick = () => { form.name.value = b.dataset.chip; form.name.focus(); })); },
       onSubmit(fd) {
         const name = (fd.get('name') || '').trim();
-        if (!name) { u.toast('Give the section a name.'); return false; }
+        if (!name) { u.toast('Give the goal a name.'); return false; }
         if (isNew) { const x = S.add('phases', { name }); openPhases = openPhases || new Set(); openPhases.add(x.id); render(); setTimeout(() => { const f = document.getElementById('qs-' + x.id); if (f) f.focus(); }, 80); }
         else { ph.name = name; S.save(); render(); }
       },
-      danger: isNew ? null : { label: 'Delete section', run: async () => {
+      danger: isNew ? null : { label: 'Delete goal', run: async () => {
         const n = S.phaseSteps(ph.id).length;
         if (n && !(await u.confirm(`Delete ${ph.name} and its ${u.plural(n, 'step')}?`))) return false;
         const r = S.removePhase(ph.id); render();
-        u.toast('Section deleted', { label: 'Undo', run: () => { S.restorePhase(r); render(); } });
+        u.toast('Goal deleted', { label: 'Undo', run: () => { S.restorePhase(r); render(); } });
       } },
     });
   }
@@ -146,7 +146,7 @@
       submit: isNew ? 'Add step' : 'Save',
       body: `
         <label class="field"><span>Step</span><input name="title" value="${esc(s.title)}" ${isNew ? 'autofocus' : ''} placeholder="e.g. Call the county about septic rules"></label>
-        <label class="field"><span>Section</span><select name="phase">${S.db.phases.map((p) => `<option value="${p.id}" ${p.id === s.phase ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+        <label class="field"><span>Goal</span><select name="phase">${S.db.phases.map((p) => `<option value="${p.id}" ${p.id === s.phase ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
         <label class="field"><span>Due date <em>(optional)</em></span><input name="due" type="date" value="${esc(s.due)}"></label>
         <label class="field"><span>Notes</span><textarea name="notes" rows="4" placeholder="Who to call, what they said, prices, links…">${esc(s.notes)}</textarea></label>
         ${!isNew && /lender/i.test(s.title) ? `<a href="#/lenders" class="btn sm" data-close>${icon('phone')} Open lender questions</a>` : ''}
@@ -447,8 +447,9 @@
       <section class="card sec">
         <h2>Start over</h2>
         <div class="actions"><button class="btn sm" data-act="sample">Load sample data</button><button class="btn sm danger" data-act="erase">Erase everything</button></div>
-        <p class="muted small">Erasing brings back the starting step list with nothing checked off.</p>
-      </section>`;
+        <p class="muted small">Erasing clears everything here: goals, steps, land, cabins, budget, expenses and lender calls.</p>
+      </section>
+      <p class="version">Cabins version: Dec 16, 2026 · goals</p>`;
   }
 
   function projectSheet() {
@@ -467,7 +468,7 @@
 
   // ================= Actions =================
   const act = {
-    'step-tick'(el) { const s = S.find('steps', el.dataset.id); const done = S.toggleStep(s); render(); if (done && S.phaseProgress(s.phase).pct === 1) u.toast(`${phaseName(s.phase)}: section complete!`); },
+    'step-tick'(el) { const s = S.find('steps', el.dataset.id); const done = S.toggleStep(s); render(); if (done && S.phaseProgress(s.phase).pct === 1) u.toast(`${phaseName(s.phase)}: goal complete!`); },
     'step-edit'(el) { stepSheet(S.find('steps', el.dataset.id)); },
     'step-del'(el) {
       const r = S.remove('steps', el.dataset.id); render();
@@ -475,7 +476,7 @@
     },
     'phase-new'() { phaseSheet(); },
     'phase-edit'(el) { phaseSheet(S.find('phases', el.dataset.id)); },
-    starter() { S.useStarter(); openPhases = null; render(); u.toast('Added the suggested sections. Delete any you don’t need.'); },
+    starter() { S.useStarter(); openPhases = null; render(); u.toast('Added 8 suggested goals. Edit or delete any of them.'); },
     'step-new'(el) { stepSheet(null, el.dataset.phase); },
     'land-new'() { landSheet(); },
     'land-edit'(el) { landSheet(S.find('land', el.dataset.id)); },
