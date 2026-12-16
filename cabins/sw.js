@@ -1,6 +1,6 @@
 // Offline support. With signal: always the newest app from the server (and keep a copy).
 // Without signal: the last copy. This way an update reaches the phone the next time it opens.
-const CACHE = 'cabins-v5';
+const CACHE = 'cabins-v6';
 const SHELL = [
   './', 'index.html', 'css/styles.css', 'js/supabase.js', 'js/util.js', 'js/plan.js', 'js/store.js', 'js/sample.js', 'js/lenders.js', 'js/app.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
