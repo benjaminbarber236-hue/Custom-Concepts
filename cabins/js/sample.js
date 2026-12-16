@@ -1,6 +1,7 @@
 // Sample data for the demo build and Settings → Load sample data.
 (function () {
   L.sample = function (d, uid) {
+    if (!d.steps.length) { const P = L.plan; P.PHASES.forEach((ph, i) => { d.phases.push({ id: ph.id, n: i, name: ph.name }); ph.steps.forEach(([title, notes]) => d.steps.push({ id: uid() + d.steps.length, n: d.steps.length, phase: ph.id, title, notes: notes || '', due: '', done: false, doneOn: '' })); }); }
     const u = L.u, t = u.today();
     const ago = (n) => u.addDays(t, -n);
     d.project = { name: 'Ridge Cabins', landBy: u.addDays(t, 120), openBy: u.addDays(t, 700) };
