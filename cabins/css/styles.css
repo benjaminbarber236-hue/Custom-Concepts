@@ -533,3 +533,12 @@ button.list-row b { flex: none; }
 .signin-msg { color: var(--warm); font-weight: 600; }
 .welcome-actions .link.muted { color: var(--muted); }
 .welcome-actions .link { text-align: center; }
+
+/* Steps: your own sections */
+.step-quick { margin: 4px 16px 4px; }
+.phase .tasks .del { color: var(--muted); flex: none; }
+.phase .tasks .del:active { color: var(--danger); }
+.phase-foot { padding: 4px 16px 12px; }
+.phase-foot .link { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-weight: 500; }
+a.empty.slim { color: var(--muted); }
+.page-head .btn { flex: none; }

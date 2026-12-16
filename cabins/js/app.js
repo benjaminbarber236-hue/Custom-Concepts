@@ -9,18 +9,19 @@
   const pct = (x) => Math.round(x * 100) + '%';
   const bar = (x, cls = '') => `<div class="bar ${cls}"><i style="width:${Math.min(100, Math.round(x * 100))}%"></i></div>`;
   const num = (v) => { const n = parseFloat(String(v || '').replace(/[$,\s]/g, '')); return isFinite(n) ? n : 0; };
-  const phaseName = (id) => (P.PHASES.find((p) => p.id === id) || {}).name || '';
+  const phaseName = (id) => (S.db.phases.find((p) => p.id === id) || {}).name || '';
   const catName = (k) => (P.BUDGET.find(([c]) => c === k) || [, 'Other'])[1];
   const statusName = (k) => (P.LAND_STATUS.find(([s]) => s === k) || [, ''])[1];
   const dueText = (d) => { if (!d) return ''; const n = u.daysBetween(u.today(), d); return n < 0 ? `Overdue · ${u.relDay(d)}` : `Due ${u.relDay(d)}`; };
   const head = (title, sub, right = '') => `<header class="page-head"><div><h1>${esc(title)}</h1>${sub ? `<p class="muted">${sub}</p>` : ''}</div>${right}</header>`;
 
-  function stepRow(s, showPhase) {
+  function stepRow(s, showPhase, canDelete) {
     const late = !s.done && s.due && s.due < u.today();
     const bits = [showPhase && phaseName(s.phase), !s.done && s.due && dueText(s.due), s.done && s.doneOn && 'Done ' + u.relDay(s.doneOn), s.notes && 'Notes'].filter(Boolean);
     return `<li class="task ${s.done ? 'done' : ''} ${late ? 'late' : ''}">
       <button class="tick-sm" data-act="step-tick" data-id="${s.id}" aria-label="${s.done ? 'Mark not done' : 'Mark done'}">${icon('check')}</button>
       <button class="task-title" data-act="step-edit" data-id="${s.id}"><span>${esc(s.title)}</span>${bits.length ? `<small>${esc(bits.join(' · '))}</small>` : ''}</button>
+      ${canDelete ? `<button class="icon-btn sm del" data-act="step-del" data-id="${s.id}" aria-label="Delete ${esc(s.title)}">${icon('x')}</button>` : ''}
     </li>`;
   }
 
@@ -29,7 +30,7 @@
     const db = S.db, t = u.today();
     const all = S.overall();
     const cur = S.currentPhase();
-    const curIdx = cur ? P.PHASES.indexOf(cur) : P.PHASES.length;
+    const curIdx = cur ? db.phases.indexOf(cur) : db.phases.length;
     const next = S.nextSteps(3);
     const soon = db.steps.filter((s) => !s.done && s.due && u.daysBetween(t, s.due) <= 14 && !next.includes(s)).sort((a, b) => a.due.localeCompare(b.due));
     const est = S.estimateTotal(), sp = S.spent();
@@ -51,15 +52,15 @@
 
       <section class="card progress">
         <div class="row"><div><p class="muted small">Whole project</p><b class="big-pct">${pct(all.pct)}</b></div>
-          <div class="right"><p class="muted small">${u.plural(all.done, 'step')} of ${all.total}</p>${cur ? `<p class="ink">Now: ${esc(cur.name)}</p>` : '<p class="ink">All done!</p>'}</div></div>
+          <div class="right"><p class="muted small">${u.plural(all.done, 'step')} of ${all.total}</p>${cur ? `<p class="ink">Now: ${esc(cur.name)}</p>` : all.total ? '<p class="ink">All done!</p>' : ''}</div></div>
         ${bar(all.pct)}
-        <ol class="phase-dots" aria-label="Phases">${P.PHASES.map((ph, i) => `<li class="${i < curIdx ? 'done' : i === curIdx ? 'now' : ''}" title="${esc(ph.name)}"></li>`).join('')}</ol>
+        ${db.phases.length ? `<ol class="phase-dots" aria-label="Sections" style="grid-template-columns:repeat(${db.phases.length},1fr)">${db.phases.map((ph, i) => `<li class="${i < curIdx ? 'done' : i === curIdx ? 'now' : ''}" title="${esc(ph.name)}"></li>`).join('')}</ol>` : ''}
         ${db.project.landBy || db.project.openBy ? `<div class="targets">${target(db.project.landBy, 'Buy land by')}${target(db.project.openBy, 'Open by')}</div>` : `<button class="link small" data-act="project">Set target dates</button>`}
       </section>
 
       <section class="sec">
         <div class="sec-head"><h2>Next up</h2><a href="#/steps" class="count">All steps</a></div>
-        ${next.length ? `<div class="card list"><ul class="tasks">${next.map((s) => stepRow(s, true)).join('')}</ul></div>` : `<div class="empty slim">Every step is done. Time to enjoy the cabins.</div>`}
+        ${next.length ? `<div class="card list"><ul class="tasks">${next.map((s) => stepRow(s, true)).join('')}</ul></div>` : (all.total ? `<div class="empty slim">Every step is done. Time to enjoy the cabins.</div>` : `<a href="#/steps" class="empty slim">No steps yet. Add your own on the Steps tab.</a>`)}
       </section>
 
       ${soon.length ? `<section class="sec"><div class="sec-head"><h2>Due soon</h2><span class="count">${soon.length}</span></div>
@@ -82,28 +83,59 @@
   }
 
   // ================= Steps =================
+  // Your own sections, each with its own steps. Add a step right in the section; the × deletes it (with Undo).
   function viewSteps() {
-    const all = S.overall();
-    const cur = S.currentPhase();
-    if (!openPhases) openPhases = new Set(cur ? [cur.id] : []);
-    return `${head('Steps', `${u.plural(all.done, 'step')} done of ${all.total} · ${pct(all.pct)}`)}
-      ${P.PHASES.map((ph, i) => {
-        const pr = S.phaseProgress(ph.id);
-        const steps = S.phaseSteps(ph.id);
-        const done = pr.total && pr.done === pr.total;
-        return `<details class="card phase ${done ? 'is-done' : ''} ${cur && cur.id === ph.id ? 'is-now' : ''}" data-phase="${ph.id}" ${openPhases.has(ph.id) ? 'open' : ''}>
+    const db = S.db, all = S.overall(), cur = S.currentPhase();
+    if (!openPhases) openPhases = new Set(cur ? [cur.id] : db.phases.slice(0, 1).map((p) => p.id));
+    const addBtn = `<button class="btn primary sm" data-act="phase-new">${icon('plus')} Section</button>`;
+    if (!db.phases.length) {
+      return `${head('Steps', 'Break the project into sections, then add the steps in each one.', addBtn)}
+        <div class="empty big">${icon('steps')}<p>No sections yet. Start with one, like <b>Find the land</b> or <b>Talk to the bank</b>, and add steps inside it.</p>
+          <button class="btn primary" data-act="phase-new">Add a section</button>
+          <button class="link small" data-act="starter">Or start from the suggested 8 sections</button></div>`;
+    }
+    return `${head('Steps', all.total ? `${u.plural(all.done, 'step')} done of ${all.total} · ${pct(all.pct)}` : 'Add steps to each section.', addBtn)}
+      ${db.phases.map((ph, i) => {
+        const pr = S.phaseProgress(ph.id), steps = S.phaseSteps(ph.id);
+        const done = pr.total && pr.done === pr.total, now = cur && cur.id === ph.id;
+        return `<details class="card phase ${done ? 'is-done' : ''} ${now ? 'is-now' : ''}" data-phase="${ph.id}" ${openPhases.has(ph.id) ? 'open' : ''}>
           <summary>
             <span class="ph-num">${done ? icon('check') : i + 1}</span>
-            <span class="ph-text"><b>${esc(ph.name)}</b><small>${pr.done} of ${pr.total}${cur && cur.id === ph.id ? ' · you are here' : ''}</small></span>
+            <span class="ph-text"><b>${esc(ph.name)}</b><small>${pr.total ? `${pr.done} of ${pr.total}` : 'No steps yet'}${now ? ' · you are here' : ''}</small></span>
             <span class="ph-bar">${bar(pr.pct, 'thin')}</span>
           </summary>
-          <p class="muted small blurb">${esc(ph.blurb)}</p>
-          ${ph.cabins ? `<div class="mini-cabins">${S.db.cabins.map((c) => `<a href="#/cabins/${c.id}" class="mini-cabin"><span><b>${esc(c.name)}</b><small>${esc(S.cabinStage(c))}</small></span>${bar(S.stagesDone(c) / P.CABIN_STAGES.length, 'thin')}</a>`).join('')}</div>` : ''}
-          ${steps.length ? `<ul class="tasks">${steps.map((s) => stepRow(s)).join('')}</ul>` : ''}
-          <button class="btn sm ghost add-step" data-act="step-new" data-phase="${ph.id}">${icon('plus')} Add a step</button>
+          ${steps.length ? `<ul class="tasks">${steps.map((s) => stepRow(s, false, true)).join('')}</ul>` : ''}
+          <form class="quick step-quick" data-form="quick-step" data-phase="${ph.id}" novalidate>
+            <input id="qs-${ph.id}" name="title" placeholder="Add a step…" autocomplete="off" enterkeyhint="done" aria-label="Add a step to ${esc(ph.name)}">
+            <button class="icon-btn" type="submit" aria-label="Add">${icon('plus')}</button>
+          </form>
+          <div class="phase-foot"><button class="link small" data-act="phase-edit" data-id="${ph.id}">${icon('pen', 'sm')} Rename or delete section</button></div>
         </details>`;
       }).join('')}
-      <p class="footnote">Every step can be edited or deleted. Tap a step for notes and a due date.</p>`;
+      <p class="footnote">Tap a step for notes and a due date. Tap × to delete it.</p>`;
+  }
+
+  function phaseSheet(ph) {
+    const isNew = !ph;
+    u.sheet({
+      title: isNew ? 'New section' : 'Section',
+      submit: isNew ? 'Add section' : 'Save',
+      body: `<label class="field"><span>Name</span><input name="name" value="${esc(ph ? ph.name : '')}" autofocus placeholder="e.g. Find the land"></label>
+        ${isNew ? `<div class="chips">${P.PHASES.map((p) => `<button type="button" data-chip="${esc(p.name)}">${esc(p.name)}</button>`).join('')}</div>` : ''}`,
+      onMount(form) { form.querySelectorAll('[data-chip]').forEach((b) => (b.onclick = () => { form.name.value = b.dataset.chip; form.name.focus(); })); },
+      onSubmit(fd) {
+        const name = (fd.get('name') || '').trim();
+        if (!name) { u.toast('Give the section a name.'); return false; }
+        if (isNew) { const x = S.add('phases', { name }); openPhases = openPhases || new Set(); openPhases.add(x.id); render(); setTimeout(() => { const f = document.getElementById('qs-' + x.id); if (f) f.focus(); }, 80); }
+        else { ph.name = name; S.save(); render(); }
+      },
+      danger: isNew ? null : { label: 'Delete section', run: async () => {
+        const n = S.phaseSteps(ph.id).length;
+        if (n && !(await u.confirm(`Delete ${ph.name} and its ${u.plural(n, 'step')}?`))) return false;
+        const r = S.removePhase(ph.id); render();
+        u.toast('Section deleted', { label: 'Undo', run: () => { S.restorePhase(r); render(); } });
+      } },
+    });
   }
 
   function stepSheet(s, phase) {
@@ -114,7 +146,7 @@
       submit: isNew ? 'Add step' : 'Save',
       body: `
         <label class="field"><span>Step</span><input name="title" value="${esc(s.title)}" ${isNew ? 'autofocus' : ''} placeholder="e.g. Call the county about septic rules"></label>
-        <label class="field"><span>Phase</span><select name="phase">${P.PHASES.map((p) => `<option value="${p.id}" ${p.id === s.phase ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+        <label class="field"><span>Section</span><select name="phase">${S.db.phases.map((p) => `<option value="${p.id}" ${p.id === s.phase ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
         <label class="field"><span>Due date <em>(optional)</em></span><input name="due" type="date" value="${esc(s.due)}"></label>
         <label class="field"><span>Notes</span><textarea name="notes" rows="4" placeholder="Who to call, what they said, prices, links…">${esc(s.notes)}</textarea></label>
         ${!isNew && /lender/i.test(s.title) ? `<a href="#/lenders" class="btn sm" data-close>${icon('phone')} Open lender questions</a>` : ''}
@@ -435,8 +467,15 @@
 
   // ================= Actions =================
   const act = {
-    'step-tick'(el) { const s = S.find('steps', el.dataset.id); const done = S.toggleStep(s); render(); if (done && S.phaseProgress(s.phase).pct === 1) u.toast(`${phaseName(s.phase)}: phase complete!`); },
+    'step-tick'(el) { const s = S.find('steps', el.dataset.id); const done = S.toggleStep(s); render(); if (done && S.phaseProgress(s.phase).pct === 1) u.toast(`${phaseName(s.phase)}: section complete!`); },
     'step-edit'(el) { stepSheet(S.find('steps', el.dataset.id)); },
+    'step-del'(el) {
+      const r = S.remove('steps', el.dataset.id); render();
+      u.toast('Step deleted', { label: 'Undo', run: () => { S.restore('steps', r); render(); } });
+    },
+    'phase-new'() { phaseSheet(); },
+    'phase-edit'(el) { phaseSheet(S.find('phases', el.dataset.id)); },
+    starter() { S.useStarter(); openPhases = null; render(); u.toast('Added the suggested sections. Delete any you don’t need.'); },
     'step-new'(el) { stepSheet(null, el.dataset.phase); },
     'land-new'() { landSheet(); },
     'land-edit'(el) { landSheet(S.find('land', el.dataset.id)); },
@@ -488,7 +527,18 @@
     const msg = await S.signIn(email.trim(), password, create);
     signinMsg = msg; render();
   }
-  main.addEventListener('submit', (e) => { if (e.target.dataset.form === 'signin') { e.preventDefault(); doSignin(false); } });
+  main.addEventListener('submit', (e) => {
+    const f = e.target;
+    if (f.dataset.form === 'signin') { e.preventDefault(); doSignin(false); }
+    if (f.dataset.form === 'quick-step') {
+      e.preventDefault();
+      const title = (f.elements.title.value || '').trim(), phase = f.dataset.phase;
+      if (!title) return;
+      S.add('steps', { phase, title, notes: '', due: '', done: false, doneOn: '' });
+      render();
+      const again = document.getElementById('qs-' + phase); if (again) again.focus();
+    }
+  });
   main.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
     if (!el || !main.contains(el) || !act[el.dataset.act]) return;
