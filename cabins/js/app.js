@@ -21,7 +21,7 @@
     return `<li class="task ${s.done ? 'done' : ''} ${late ? 'late' : ''}">
       <button class="tick-sm" data-act="step-tick" data-id="${s.id}" aria-label="${s.done ? 'Mark not done' : 'Mark done'}">${icon('check')}</button>
       <button class="task-title" data-act="step-edit" data-id="${s.id}"><span>${esc(s.title)}</span>${bits.length ? `<small>${esc(bits.join(' · '))}</small>` : ''}</button>
-      ${canDelete ? `<button class="icon-btn sm del" data-act="step-del" data-id="${s.id}" aria-label="Delete ${esc(s.title)}">${icon('x')}</button>` : ''}
+      ${canDelete ? `<button class="icon-btn sm edit" data-act="step-edit" data-id="${s.id}" aria-label="Edit ${esc(s.title)}">${icon('pen')}</button><button class="icon-btn sm del" data-act="step-del" data-id="${s.id}" aria-label="Delete ${esc(s.title)}">${icon('x')}</button>` : ''}
     </li>`;
   }
 
@@ -112,7 +112,7 @@
           <div class="phase-foot"><button class="link small" data-act="phase-edit" data-id="${ph.id}">${icon('pen', 'sm')} Rename or delete section</button></div>
         </details>`;
       }).join('')}
-      <p class="footnote">Tap a step for notes and a due date. Tap × to delete it.</p>`;
+      <p class="footnote">Tap the pencil to change a step, its notes or due date. Tap × to delete it.</p>`;
   }
 
   function phaseSheet(ph) {
@@ -142,7 +142,7 @@
     const isNew = !s;
     s = s || { title: '', notes: '', due: '', phase };
     u.sheet({
-      title: isNew ? 'New step' : 'Step',
+      title: isNew ? 'New step' : 'Edit step',
       submit: isNew ? 'Add step' : 'Save',
       body: `
         <label class="field"><span>Step</span><input name="title" value="${esc(s.title)}" ${isNew ? 'autofocus' : ''} placeholder="e.g. Call the county about septic rules"></label>
@@ -650,5 +650,13 @@
   if (inArtifact || S.canCloud()) S.mode = 'loading', S.loaded = false;
   render();
   S.connect().then(() => { applyTheme(); render(); });
-  if (!inArtifact && 'serviceWorker' in navigator && !L.DEMO && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!inArtifact && 'serviceWorker' in navigator && !L.DEMO && location.protocol !== 'file:') {
+    // When a newer version takes over, reload once so it's in use right away.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloading) { reloading = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+  }
 })();
