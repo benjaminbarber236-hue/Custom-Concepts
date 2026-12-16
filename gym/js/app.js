@@ -810,5 +810,13 @@
   if (S.canCloud()) S.mode = 'loading', S.loaded = false;
   render();
   S.connect().then(() => { applyTheme(); render(); });
-  if ('serviceWorker' in navigator && !L.DEMO && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && !L.DEMO && location.protocol !== 'file:') {
+    // When a newer version takes over, reload once so it's in use right away (sets save as you type).
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloading) { reloading = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+  }
 })();
