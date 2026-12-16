@@ -205,7 +205,7 @@
     rerender();
     try {
       sb.channel('cabins-' + user.id)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: 'user_id=eq.' + user.id }, (p) => { if (p.new && p.new.coll && p.new.coll.startsWith(PFX)) { applyRow(p.new); cache(); rerender(); } })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: 'user_id=eq.' + user.id }, (p) => { if (p.new && p.new.coll && p.new.coll.startsWith(PFX)) { applyRow(p.new); adoptOrphans(); cache(); rerender(); } })
         .subscribe();
     } catch (e) { console.error(e); }
     pull();
@@ -236,6 +236,20 @@
     if (c === 'steps' || c === 'cabins' || c === 'phases') list.sort((a, b) => (a.n || 0) - (b.n || 0));
   }
 
+  // Steps whose section isn't there (made by an older version with the fixed sections, or a
+  // section deleted on another device while offline) get their section back so they show up.
+  function adoptOrphans() {
+    const have = new Set(db.phases.map((p) => p.id));
+    let made = false;
+    for (const s of db.steps) {
+      if (have.has(s.phase)) continue;
+      const i = P.PHASES.findIndex((p) => p.id === s.phase);
+      db.phases.push({ id: s.phase, n: i >= 0 ? i : db.phases.length + 100, name: i >= 0 ? P.PHASES[i].name : 'Other steps' });
+      have.add(s.phase); made = true;
+    }
+    if (made) { db.phases.sort((a, b) => (a.n || 0) - (b.n || 0)); save(); }
+  }
+
   async function pull() {
     if (!user || pulling) return;
     pulling = true;
@@ -262,6 +276,7 @@
         replaceAll(local || fresh());
         lastPull = lastPull || new Date(0).toISOString();
       }
+      adoptOrphans();
       S.loaded = true;
     } else if (!S.loaded) { S.loaded = true; }
     cache(); rerender();
