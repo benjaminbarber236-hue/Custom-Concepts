@@ -6,16 +6,24 @@
 (function () {
   const KEY = 'cabins-v1';
   const u = L.u, P = L.plan;
-  const COLLS = ['steps', 'cabins', 'land', 'expenses', 'team', 'lenders'];
+  const COLLS = ['phases', 'steps', 'cabins', 'land', 'expenses', 'team', 'lenders'];
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-  function fresh() {
+  // Sections ("phases") and steps are all your own; they start empty.
+  // starter() gives the suggested 8 sections and their steps, offered on an empty Steps tab.
+  function starter() {
+    const phases = P.PHASES.map((ph, i) => ({ id: uid() + i, n: i, name: ph.name }));
     const steps = [];
-    P.PHASES.forEach((ph) => ph.steps.forEach(([title, notes]) => steps.push({ id: uid(), n: steps.length, phase: ph.id, title, notes: notes || '', due: '', done: false, doneOn: '' })));
+    P.PHASES.forEach((ph, i) => ph.steps.forEach(([title, notes]) => steps.push({ id: uid() + steps.length, n: steps.length, phase: phases[i].id, title, notes: notes || '', due: '', done: false, doneOn: '' })));
+    return { phases, steps };
+  }
+  function fresh() {
+    const phases = [], steps = [];
     return {
       version: 1,
       project: { name: 'Cabin Project', landBy: '', openBy: '' },
-      steps,       // { id, n, phase, title, notes, due, done, doneOn }
+      phases,      // { id, n, name }
+      steps,       // { id, n, phase (section id), title, notes, due, done, doneOn }
       cabins: [1, 2, 3, 4].map((n) => newCabin('Cabin ' + n, n - 1)),
       land: [],    // { id, name, place, acres, price, url, status, checks: {}, rating, notes, added }
       budget: Object.fromEntries(P.BUDGET.map(([k]) => [k, 0])), // category -> estimate
@@ -37,6 +45,10 @@
     d.project = Object.assign(base.project, d.project);
     d.settings = Object.assign(base.settings, d.settings);
     d.budget = Object.assign(Object.fromEntries(P.BUDGET.map(([k]) => [k, 0])), d.budget);
+    // Older copies used the fixed starter sections by key ("money", "find"…): turn those into sections.
+    if (!d.phases.length && d.steps.length) {
+      P.PHASES.forEach((ph, i) => { if (d.steps.some((s) => s.phase === ph.id)) d.phases.push({ id: ph.id, n: i, name: ph.name }); });
+    }
     d.steps.forEach((s, i) => { if (s.n == null) s.n = i; });
     d.cabins.forEach((c, i) => { if (c.n == null) c.n = i; });
     return d;
@@ -119,7 +131,7 @@
       const path = c + '/' + list[i].id;
       if (!seen.has(list[i].id) && path in synced && !queue.has(path)) { list.splice(i, 1); delete synced[path]; }
     }
-    if (c === 'steps' || c === 'cabins') list.sort((a, b) => (a.n || 0) - (b.n || 0));
+    if (c === 'steps' || c === 'cabins' || c === 'phases') list.sort((a, b) => (a.n || 0) - (b.n || 0));
   }
 
   async function connect() {
@@ -193,7 +205,7 @@
     rerender();
     try {
       sb.channel('cabins-' + user.id)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: 'user_id=eq.' + user.id }, (p) => { if (p.new && p.new.coll && p.new.coll.startsWith(PFX)) { applyRow(p.new); cache(); rerender(); } })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: 'user_id=eq.' + user.id }, (p) => { if (p.new && p.new.coll && p.new.coll.startsWith(PFX)) { applyRow(p.new); adoptOrphans(); cache(); rerender(); } })
         .subscribe();
     } catch (e) { console.error(e); }
     pull();
@@ -221,7 +233,21 @@
     const body = Object.assign({}, r.body, { id: r.id }), j = JSON.stringify(body);
     cSynced[path] = j;
     if (cur) { for (const k of Object.keys(cur)) if (!(k in body)) delete cur[k]; Object.assign(cur, JSON.parse(j)); } else list.push(JSON.parse(j));
-    if (c === 'steps' || c === 'cabins') list.sort((a, b) => (a.n || 0) - (b.n || 0));
+    if (c === 'steps' || c === 'cabins' || c === 'phases') list.sort((a, b) => (a.n || 0) - (b.n || 0));
+  }
+
+  // Steps whose section isn't there (made by an older version with the fixed sections, or a
+  // section deleted on another device while offline) get their section back so they show up.
+  function adoptOrphans() {
+    const have = new Set(db.phases.map((p) => p.id));
+    let made = false;
+    for (const s of db.steps) {
+      if (have.has(s.phase)) continue;
+      const i = P.PHASES.findIndex((p) => p.id === s.phase);
+      db.phases.push({ id: s.phase, n: i >= 0 ? i : db.phases.length + 100, name: i >= 0 ? P.PHASES[i].name : 'Other steps' });
+      have.add(s.phase); made = true;
+    }
+    if (made) { db.phases.sort((a, b) => (a.n || 0) - (b.n || 0)); save(); }
   }
 
   async function pull() {
@@ -250,6 +276,7 @@
         replaceAll(local || fresh());
         lastPull = lastPull || new Date(0).toISOString();
       }
+      adoptOrphans();
       S.loaded = true;
     } else if (!S.loaded) { S.loaded = true; }
     cache(); rerender();
@@ -318,21 +345,32 @@
   const phaseSteps = (pid) => db.steps.filter((s) => s.phase === pid);
   function phaseProgress(pid) {
     const s = phaseSteps(pid);
-    const ph = P.PHASES.find((p) => p.id === pid);
-    let done = s.filter((x) => x.done).length, total = s.length;
-    if (ph && ph.cabins) for (const c of db.cabins) { done += stagesDone(c); total += P.CABIN_STAGES.length; }
+    const done = s.filter((x) => x.done).length, total = s.length;
     return { done, total, pct: total ? done / total : 0 };
   }
   function overall() {
-    let done = 0, total = 0;
-    for (const ph of P.PHASES) { const p = phaseProgress(ph.id); done += p.done; total += p.total; }
+    const ids = new Set(db.phases.map((p) => p.id)), s = db.steps.filter((x) => ids.has(x.phase));
+    const done = s.filter((x) => x.done).length, total = s.length;
     return { done, total, pct: total ? done / total : 0 };
   }
-  const currentPhase = () => P.PHASES.find((ph) => phaseProgress(ph.id).pct < 1) || null;
+  // The section you're in: the first one that still has open steps.
+  const currentPhase = () => db.phases.find((ph) => phaseSteps(ph.id).some((s) => !s.done)) || null;
   const nextSteps = (n) => {
-    const order = P.PHASES.map((p) => p.id);
-    return db.steps.filter((s) => !s.done).sort((a, b) => order.indexOf(a.phase) - order.indexOf(b.phase)).slice(0, n);
+    const order = db.phases.map((p) => p.id);
+    return db.steps.filter((s) => !s.done && order.includes(s.phase)).sort((a, b) => order.indexOf(a.phase) - order.indexOf(b.phase) || (a.n || 0) - (b.n || 0)).slice(0, n);
   };
+  // Remove a section with its steps; returns what restorePhase needs for Undo.
+  function removePhase(id) {
+    const pi = db.phases.findIndex((p) => p.id === id);
+    if (pi < 0) return null;
+    const [phase] = db.phases.splice(pi, 1);
+    const steps = db.steps.filter((s) => s.phase === id);
+    db.steps = db.steps.filter((s) => s.phase !== id);
+    save();
+    return { phase, pi, steps };
+  }
+  function restorePhase(r) { if (!r) return; db.phases.splice(r.pi, 0, r.phase); db.steps.push(...r.steps); db.steps.sort((a, b) => (a.n || 0) - (b.n || 0)); save(); }
+  function useStarter() { const st = starter(); db.phases.push(...st.phases); db.steps.push(...st.steps); save(); }
   function toggleStep(s) { s.done = !s.done; s.doneOn = s.done ? u.today() : ''; save(); return s.done; }
 
   // ---------- Cabins ----------
@@ -352,7 +390,7 @@
   // ---------- Generic ----------
   function add(list, item) {
     item.id = uid();
-    if (list === 'steps' || list === 'cabins') item.n = db[list].reduce((m, x) => Math.max(m, x.n || 0), -1) + 1;
+    if (list === 'steps' || list === 'cabins' || list === 'phases') item.n = db[list].reduce((m, x) => Math.max(m, x.n || 0), -1) + 1;
     db[list].push(item); save(); return item;
   }
   function remove(list, id) { const i = db[list].findIndex((x) => x.id === id); if (i < 0) return null; const [x] = db[list].splice(i, 1); save(); return { item: x, index: i }; }
@@ -372,7 +410,7 @@
 
   db = loadLocal() || fresh();
   Object.assign(S, {
-    db, uid, save, connect, signIn, signOut, useLocal, useCloud, canCloud, isEmpty, startPlan, newCabin, phaseSteps, phaseProgress, overall, currentPhase, nextSteps, toggleStep,
+    db, uid, save, connect, signIn, signOut, useLocal, useCloud, canCloud, isEmpty, startPlan, newCabin, removePhase, restorePhase, useStarter, phaseSteps, phaseProgress, overall, currentPhase, nextSteps, toggleStep,
     stagesDone, cabinStage, toggleStage, spent, cabinSpent, estimateTotal, landScore, ourLand,
     add, remove, restore, find, exportJSON, importJSON, reset, loadSample,
   });
