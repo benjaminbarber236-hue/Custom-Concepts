@@ -542,3 +542,4 @@ button.list-row b { flex: none; }
 .phase-foot .link { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-weight: 500; }
 a.empty.slim { color: var(--muted); }
 .page-head .btn { flex: none; }
+.phase .tasks .edit { color: var(--muted); flex: none; margin-right: -6px; }
