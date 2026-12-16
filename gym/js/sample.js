@@ -22,7 +22,10 @@
         entries: rt.items.map((it) => {
           const x = d.exercises.find((e) => e.id === it.ex);
           const w = (startW[x.name] || 50) + Math.floor(week / (step[x.name] ? 1 : 2)) * (step[x.name] || 2.5);
-          return { ex: it.ex, note: '', target: it.reps, sets: Array.from({ length: it.sets }, (_, si) => ({ w: x.kind === 'body' ? '' : w, r: Math.max(1, it.reps + (x.kind === 'body' ? week % 3 : 0) - (si === it.sets - 1 && rnd() < 0.35 ? 1 : 0)), done: true })) };
+          // Some days the cables are free: lateral raises on the cable, lighter.
+          const cable = x.name === 'Lateral raise' && k % 2 === 1;
+          if (cable) return { ex: it.ex, v: 'Cable', note: '', target: it.reps, sets: Array.from({ length: it.sets }, () => ({ w: 10 + Math.floor(week / 3) * 2.5, r: it.reps, done: true })) };
+          return { ex: it.ex, v: (x.equip || [])[0] || '', note: '', target: it.reps, sets: Array.from({ length: it.sets }, (_, si) => ({ w: x.kind === 'body' ? '' : w, r: Math.max(1, it.reps + (x.kind === 'body' ? week % 3 : 0) - (si === it.sets - 1 && rnd() < 0.35 ? 1 : 0)), done: true })) };
         }),
       };
     });

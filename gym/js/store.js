@@ -11,9 +11,9 @@
   function fresh() {
     return {
       version: 1,
-      exercises: P.EXERCISES.map(([name, muscle, kind], n) => ({ id: uid(), n, name, muscle, kind, notes: '' })),
-      routines: [],  // { id, n, name, notes, items: [{ ex, sets, reps }] }
-      workouts: [],  // { id, date, start, end, active, routine, name, notes, entries: [{ ex, note, sets: [{ w, r, d, done, warm }] }] }
+      exercises: P.EXERCISES.map(([name, muscle, kind], n) => ({ id: uid(), n, name, muscle, kind, equip: (P.EQUIP_BY_NAME[name] || []).slice(), notes: '' })),
+      routines: [],  // { id, n, name, notes, items: [{ ex, sets, reps, v }] }  v: preferred equipment
+      workouts: [],  // { id, date, start, end, active, routine, name, notes, entries: [{ ex, v, note, sets: [{ w, r, d, done, warm }] }] }
       body: [],      // { id, date, weight }
       settings: { unit: 'lb', theme: '', rest: 90, weekGoal: 3, started: false, lastBackup: null },
     };
@@ -24,7 +24,7 @@
     const base = fresh();
     for (const k of Object.keys(base)) if (!(k in d)) d[k] = base[k];
     d.settings = Object.assign(base.settings, d.settings);
-    d.exercises.forEach((x, i) => { if (x.n == null) x.n = i; });
+    d.exercises.forEach((x, i) => { if (x.n == null) x.n = i; if (!Array.isArray(x.equip)) x.equip = (P.EQUIP_BY_NAME[x.name] || []).slice(); });
     d.routines.forEach((x, i) => { if (x.n == null) x.n = i; if (!Array.isArray(x.items)) x.items = []; });
     d.workouts.forEach((w) => { if (!Array.isArray(w.entries)) w.entries = []; });
     return d;
@@ -116,6 +116,7 @@
     const body = Object.assign({}, r.body, { id: r.id }), j = JSON.stringify(body);
     cSynced[path] = j;
     if (cur) { for (const k of Object.keys(cur)) if (!(k in body)) delete cur[k]; Object.assign(cur, JSON.parse(j)); } else list.push(JSON.parse(j));
+    if (c === 'exercises') { const x = list.find((y) => y.id === r.id); if (x && !Array.isArray(x.equip)) x.equip = (P.EQUIP_BY_NAME[x.name] || []).slice(); }
     sortColl(c);
   }
 
@@ -222,20 +223,28 @@
     return { sets, volume, reps, mins };
   }
 
-  // The most recent finished time this exercise was done, before a given workout.
-  function lastTime(exId, beforeWorkout) {
+  // Which equipment an entry used. Older entries without one count as the exercise's first option.
+  const vOf = (e) => { const x = exById(e.ex); return e.v || (x && x.equip && x.equip[0]) || ''; };
+  const sameV = (e, v) => v == null || vOf(e) === v;
+  function lastUsedV(exId) {
+    for (const w of finished()) { const e = w.entries.find((x) => x.ex === exId && doneSets(x).length); if (e) return vOf(e); }
+    return '';
+  }
+
+  // The most recent finished time this exercise was done (with this equipment), before a given workout.
+  function lastTime(exId, beforeWorkout, v) {
     const stamp = beforeWorkout ? beforeWorkout.date + (beforeWorkout.start || '') : '9999';
     for (const w of finished()) {
       if (w === beforeWorkout || (w.date + (w.start || '')) >= stamp) continue;
-      const e = w.entries.find((x) => x.ex === exId && doneSets(x).length);
+      const e = w.entries.find((x) => x.ex === exId && sameV(x, v) && doneSets(x).length);
       if (e) return { workout: w, entry: e };
     }
     return null;
   }
 
   // If every working set last time reached the target reps, suggest a little more weight.
-  function suggestion(exId, targetReps, beforeWorkout) {
-    const x = exById(exId), lt = lastTime(exId, beforeWorkout);
+  function suggestion(exId, targetReps, beforeWorkout, v) {
+    const x = exById(exId), lt = lastTime(exId, beforeWorkout, v);
     if (!x || x.kind !== 'weight' || !lt) return null;
     const sets = doneSets(lt.entry);
     const top = Math.max(...sets.map((s) => num(s.w)));
@@ -252,23 +261,23 @@
   const fmtW = (w) => (Math.round(num(w) * 10) / 10).toLocaleString() + ' ' + db.settings.unit;
 
   // Per-exercise history: one point per workout.
-  function exHistory(exId) {
+  function exHistory(exId, v) {
     const out = [];
     for (const w of finished().slice().reverse()) {
       for (const e of w.entries) {
-        if (e.ex !== exId) continue;
+        if (e.ex !== exId || !sameV(e, v)) continue;
         const sets = doneSets(e);
         if (!sets.length) continue;
         let best = 0, top = 0, vol = 0, reps = 0, mins = 0, dist = 0;
         for (const s of sets) { best = Math.max(best, e1rm(num(s.w), num(s.r))); top = Math.max(top, num(s.w)); vol += num(s.w) * num(s.r); reps = Math.max(reps, num(s.r)); mins += num(s.r); dist += num(s.d); }
-        out.push({ date: w.date, workout: w.id, best, top, vol, reps, mins, dist, sets });
+        out.push({ date: w.date, workout: w.id, v: vOf(e), best, top, vol, reps, mins, dist, sets });
       }
     }
     return out;
   }
 
-  function records(exId) {
-    const h = exHistory(exId);
+  function records(exId, v) {
+    const h = exHistory(exId, v);
     const pick = (k) => h.reduce((m, p) => (p[k] > (m ? m[k] : 0) ? p : m), null);
     return { best: pick('best'), top: pick('top'), vol: pick('vol'), reps: pick('reps'), count: h.length };
   }
@@ -281,14 +290,14 @@
       if (!x || x.kind === 'time') continue;
       const sets = doneSets(e);
       if (!sets.length) continue;
-      const before = exHistory(e.ex).filter((p) => p.workout !== w.id && p.date <= w.date);
+      const before = exHistory(e.ex, vOf(e)).filter((p) => p.workout !== w.id && p.date <= w.date);
       if (!before.length) continue;
       const top = Math.max(...sets.map((s) => num(s.w)));
       const best = Math.max(...sets.map((s) => e1rm(num(s.w), num(s.r))));
       const reps = Math.max(...sets.map((s) => num(s.r)));
-      if (x.kind === 'weight' && top > Math.max(...before.map((p) => p.top))) out.push({ ex: x, text: `Heaviest: ${fmtW(top)}` });
-      else if (x.kind === 'weight' && best > Math.max(...before.map((p) => p.best)) + 0.01) out.push({ ex: x, text: `Best est. 1-rep max: ${fmtW(best)}` });
-      else if (x.kind === 'body' && reps > Math.max(...before.map((p) => p.reps))) out.push({ ex: x, text: `Most reps: ${reps}` });
+      if (x.kind === 'weight' && top > Math.max(...before.map((p) => p.top))) out.push({ ex: x, v: vOf(e), text: `Heaviest: ${fmtW(top)}` });
+      else if (x.kind === 'weight' && best > Math.max(...before.map((p) => p.best)) + 0.01) out.push({ ex: x, v: vOf(e), text: `Best est. 1-rep max: ${fmtW(best)}` });
+      else if (x.kind === 'body' && reps > Math.max(...before.map((p) => p.reps))) out.push({ ex: x, v: vOf(e), text: `Most reps: ${reps}` });
     }
     return out;
   }
@@ -315,9 +324,10 @@
 
   // ---------- Workouts ----------
   function blankSet(kind) { return kind === 'time' ? { r: '', d: '', done: false } : { w: '', r: '', done: false }; }
-  function entryFor(exId, sets) {
-    const x = exById(exId);
-    return { ex: exId, note: '', target: 0, sets: Array.from({ length: Math.max(1, sets || 1) }, () => blankSet(x ? x.kind : 'weight')) };
+  function entryFor(exId, sets, v) {
+    const x = exById(exId), eq = (x && x.equip) || [];
+    const pick = eq.length ? (eq.includes(v) ? v : eq.includes(lastUsedV(exId)) ? lastUsedV(exId) : eq[0]) : '';
+    return { ex: exId, v: pick, note: '', target: 0, sets: Array.from({ length: Math.max(1, sets || 1) }, () => blankSet(x ? x.kind : 'weight')) };
   }
   function startWorkout(routine) {
     const cur = active();
@@ -326,7 +336,7 @@
     const w = {
       id: uid(), date: u.today(), start: now.toISOString(), end: '', active: true,
       routine: routine ? routine.id : '', name: routine ? routine.name : 'Workout', notes: '',
-      entries: routine ? routine.items.filter((it) => exById(it.ex)).map((it) => Object.assign(entryFor(it.ex, it.sets), { target: it.reps || 0 })) : [],
+      entries: routine ? routine.items.filter((it) => exById(it.ex)).map((it) => Object.assign(entryFor(it.ex, it.sets, it.v), { target: it.reps || 0 })) : [],
     };
     db.workouts.push(w); save();
     return w;
@@ -370,7 +380,7 @@
   db = loadLocal() || fresh();
   Object.assign(S, {
     db, uid, save, connect, signIn, signOut, useLocal, useCloud, canCloud,
-    num, e1rm, exById, finished, active, doneSets, workoutStats, lastTime, suggestion, fmtW, exHistory, records, prsIn,
+    num, e1rm, exById, vOf, lastUsedV, finished, active, doneSets, workoutStats, lastTime, suggestion, fmtW, exHistory, records, prsIn,
     weekCount, weekStreak, nextRoutine, blankSet, entryFor, startWorkout, finishWorkout, addProgram, begin,
     add, remove, restore, find, exportJSON, importJSON, reset, loadSample,
   });

@@ -660,3 +660,14 @@ input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; }
 .start-prog { padding: 16px; }
 .start-prog .ic { color: var(--muted); }
 body:has(#restbar:not([hidden])) #toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 140px); }
+
+/* Equipment switch (dumbbell / cable …) */
+.equip { display: flex; gap: 3px; padding: 3px; background: var(--surface-2); border-radius: 12px; align-self: flex-start; max-width: 100%; overflow-x: auto; }
+.equip button { flex: none; padding: 7px 14px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); transition: background .15s, color .15s; }
+.equip button.on { background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); }
+.entry-card .equip { margin-left: 4px; }
+.eq-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.eq-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.eq-pick span { display: inline-block; padding: 8px 14px; border-radius: 99px; background: var(--surface-2); font-weight: 600; font-size: 14px; color: var(--muted); cursor: pointer; }
+.eq-pick input:checked + span { background: var(--accent); color: var(--accent-ink); }
+.eq-pick input:focus-visible + span { outline: 2px solid var(--accent); }
