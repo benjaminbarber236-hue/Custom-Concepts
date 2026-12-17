@@ -63,6 +63,8 @@ The same site also hosts **Life Tracker** (work, congregation, recreation and fi
 
 **Cabins**, a planner for buying land and building cabins, is at **https://benjaminbarber236-hue.github.io/Custom-Concepts/cabins/** (sign in with the Job Tracker account). See `cabins/README.md`.
 
+And **Gym**, a workout log with routines, a rest timer and progress charts, at **https://benjaminbarber236-hue.github.io/Custom-Concepts/gym/**. See `gym/README.md`.
+
 ### On a computer
 Open `index.html` directly in a browser, or run `python3 -m http.server` in this folder and go to http://localhost:8000.
 
