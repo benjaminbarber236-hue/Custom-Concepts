@@ -170,6 +170,7 @@
         <button class="icon-btn sm" data-act="entry-menu" data-w="${w.id}" data-e="${ei}" aria-label="Exercise options">${icon('dots')}</button>
       </div>
       ${eq ? `<div class="equip" role="group" aria-label="Equipment">${eq.map((q) => `<button class="${q === v ? 'on' : ''}" data-act="set-v" data-w="${w.id}" data-e="${ei}" data-v="${esc(q)}" aria-pressed="${q === v}">${esc(q)}</button>`).join('')}</div>` : ''}
+      ${eq && !lt && w.active ? `<p class="hint">First time with ${esc(v.toLowerCase())}${v === 'Dumbbell' ? '. Log the weight of one dumbbell' : ''}.</p>` : ''}
       ${sug && sug.weight !== sug.from ? `<p class="hint up">${icon('up', 'sm')} Try <b>${esc(S.fmtW(sug.weight))}</b>. ${esc(sug.reason)}.</p>` : sug ? `<p class="hint">${esc(sug.reason)}.</p>` : ''}
       ${e.note ? `<p class="small muted pre">${esc(e.note)}</p>` : ''}
       <div class="sets">
@@ -464,6 +465,11 @@
     if (/\b(raise|fly|flye|curl|extension|kickback|pushdown|row|pullover|cross)/.test(n)) return /cable/.test(n) ? ['Cable', 'Dumbbell'] : ['Dumbbell', 'Cable'];
     return [];
   }
+  // What an exercise is done with when no options were set, read from its name.
+  function baseEquip(name) {
+    const n = name.toLowerCase();
+    return /dumbbell/.test(n) ? 'Dumbbell' : /cable|pulldown|pushdown|face pull/.test(n) ? 'Cable' : /machine|leg press|leg curl|leg extension/.test(n) ? 'Machine' : /kettlebell/.test(n) ? 'Kettlebell' : /band/.test(n) ? 'Band' : 'Barbell';
+  }
   function exerciseSheet(x, presetName, onCreate) {
     const isNew = !x;
     x = x || { name: presetName || '', muscle: 'Other', kind: 'weight', equip: guessEquip(presetName || ''), notes: '' };
@@ -549,25 +555,35 @@
       title: x.name,
       submit: 'Save note',
       body: `<label class="field"><span>Note for this workout</span><textarea name="note" rows="2" placeholder="e.g. used the blue band, felt easy">${esc(e.note)}</textarea></label>
+        ${S.exById(e.ex) ? `<fieldset class="field"><legend>Equipment <em>(tick another to get a switch, e.g. dumbbells when the bar is taken)</em></legend>
+          <div class="eq-pick">${P.EQUIP.concat((S.exById(e.ex).equip || []).filter((q) => !P.EQUIP.includes(q))).map((q) => `<label><input type="checkbox" data-eq="${esc(q)}" ${(S.exById(e.ex).equip || []).includes(q) ? 'checked' : ''}><span>${esc(q)}</span></label>`).join('')}</div></fieldset>` : ''}
         <div class="actions">
           <button type="button" class="btn sm" data-m="up" ${ei === 0 ? 'disabled' : ''}>${icon('up')} Move up</button>
           <button type="button" class="btn sm" data-m="down" ${ei === w.entries.length - 1 ? 'disabled' : ''}>${icon('down')} Move down</button>
           <button type="button" class="btn sm" data-m="swap">Swap exercise</button>
-          ${S.exById(e.ex) && (S.exById(e.ex).equip || []).length < 2 ? `<button type="button" class="btn sm" data-m="equip">Dumbbell / cable toggle</button>` : ''}
           <a class="btn sm" href="#/exercise/${esc(e.ex)}" data-m="open">History</a>
         </div>`,
       danger: { label: 'Remove exercise', run: () => { const [rm] = w.entries.splice(ei, 1); S.save(); render(); u.toast(`Removed ${x.name}`, { label: 'Undo', run: () => { w.entries.splice(ei, 0, rm); S.save(); render(); } }); } },
       onMount(form) {
+        // Ticking equipment applies at once: the switch appears on the card behind this sheet.
+        form.querySelectorAll('[data-eq]').forEach((c) => (c.onchange = () => {
+          const xx = S.exById(e.ex), q = c.dataset.eq;
+          let list = (xx.equip || []).slice();
+          if (c.checked) {
+            if (!list.length) { const base = baseEquip(xx.name); if (base !== q) { list.push(base); const bc = form.querySelector(`[data-eq="${base}"]`); if (bc) bc.checked = true; } }
+            if (!list.includes(q)) list.push(q);
+            e.v = q; // switch to what was just ticked
+          } else {
+            list = list.filter((y) => y !== q);
+            if (e.v === q) e.v = list[0] || '';
+          }
+          xx.equip = list; S.save(); render();
+        }));
         form.querySelectorAll('[data-m]').forEach((b) => (b.onclick = (ev) => {
           const m = b.dataset.m;
           if (m === 'open') { s.close(); return; }
           ev.preventDefault();
           if (m === 'up' || m === 'down') { const j = ei + (m === 'up' ? -1 : 1); [w.entries[ei], w.entries[j]] = [w.entries[j], w.entries[ei]]; S.save(); s.close(); render(); }
-          if (m === 'equip') {
-            const xx = S.exById(e.ex), g = guessEquip(xx.name);
-            xx.equip = g.length ? g : ['Dumbbell', 'Cable']; e.v = xx.equip[0]; S.save(); s.close(); render();
-            u.toast(`${xx.name}: switch between ${xx.equip.join(' and ')}. Change the options under Edit on its page.`);
-          }
           if (m === 'swap') { s.close(); setTimeout(() => pickExercise('Swap for', (nx) => { const fresh = S.entryFor(nx.id, e.sets.length); fresh.target = e.target; w.entries[ei] = fresh; S.save(); render(); }), 30); }
         }));
       },

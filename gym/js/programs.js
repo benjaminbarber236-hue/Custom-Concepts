@@ -3,18 +3,18 @@
 window.L = window.L || {};
 L.programs = (function () {
   const MUSCLES = ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core', 'Cardio', 'Other'];
-  const EQUIP = ['Barbell', 'Dumbbell', 'Cable', 'Machine', 'Smith machine', 'Band', 'Kettlebell'];
+  const EQUIP = ['Barbell', 'Dumbbell', 'Cable', 'Machine', 'Smith machine', 'Band', 'Kettlebell', 'Trap bar'];
   // Exercises that are commonly done more than one way. The first is the usual default.
   const EQUIP_BY_NAME = {
     'Lateral raise': ['Dumbbell', 'Cable', 'Machine'], 'Rear delt fly': ['Dumbbell', 'Cable', 'Machine'],
     'Chest fly (cable or machine)': ['Cable', 'Machine', 'Dumbbell'], 'Face pull': ['Cable', 'Band'],
     'Triceps pushdown': ['Cable', 'Band'], 'Overhead triceps extension': ['Dumbbell', 'Cable'],
-    'Dumbbell curl': ['Dumbbell', 'Cable'], 'Barbell curl': ['Barbell', 'Cable'], 'Hammer curl': ['Dumbbell', 'Cable'],
+    'Dumbbell curl': ['Dumbbell', 'Cable'], 'Barbell curl': ['Barbell', 'Dumbbell', 'Cable'], 'Hammer curl': ['Dumbbell', 'Cable'],
     'Seated cable row': ['Cable', 'Machine'], 'Dumbbell row': ['Dumbbell', 'Cable'], 'Lat pulldown': ['Cable', 'Machine'],
-    'Overhead press': ['Barbell', 'Smith machine'], 'Dumbbell shoulder press': ['Dumbbell', 'Machine'],
-    'Bench press': ['Barbell', 'Smith machine'], 'Incline dumbbell press': ['Dumbbell', 'Machine'],
-    'Squat': ['Barbell', 'Smith machine'], 'Goblet squat': ['Dumbbell', 'Kettlebell'], 'Calf raise': ['Machine', 'Smith machine', 'Dumbbell'],
-    'Hip thrust': ['Barbell', 'Machine'], 'Cable crunch': ['Cable', 'Machine'],
+    'Overhead press': ['Barbell', 'Dumbbell', 'Smith machine'], 'Dumbbell shoulder press': ['Dumbbell', 'Machine'],
+    'Bench press': ['Barbell', 'Dumbbell', 'Smith machine'], 'Incline dumbbell press': ['Dumbbell', 'Barbell', 'Machine'],
+    'Squat': ['Barbell', 'Smith machine', 'Dumbbell'], 'Goblet squat': ['Dumbbell', 'Kettlebell'], 'Calf raise': ['Machine', 'Smith machine', 'Dumbbell'],
+    'Hip thrust': ['Barbell', 'Machine', 'Dumbbell'], 'Barbell row': ['Barbell', 'Dumbbell', 'Cable'], 'Romanian deadlift': ['Barbell', 'Dumbbell'], 'Front squat': ['Barbell', 'Smith machine'], 'Deadlift': ['Barbell', 'Trap bar'], 'Skull crusher': ['Barbell', 'Dumbbell'], 'Cable crunch': ['Cable', 'Machine'],
   };
   const KINDS = [['weight', 'Weight × reps'], ['body', 'Bodyweight reps'], ['time', 'Time & distance']];
 
