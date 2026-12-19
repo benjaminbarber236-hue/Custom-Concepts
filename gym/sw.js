@@ -1,8 +1,8 @@
 // Offline support. With signal: always the newest app from the server (and keep a copy).
 // Without signal: the last copy. This way an update reaches the phone the next time it opens.
-const CACHE = 'gym-v2';
+const CACHE = 'gym-v3';
 const SHELL = [
-  './', 'index.html', 'css/styles.css', 'js/supabase.js', 'js/util.js', 'js/store.js', 'js/programs.js', 'js/sample.js', 'js/app.js',
+  './', 'index.html', 'css/styles.css', 'js/supabase.js', 'js/util.js', 'js/store.js', 'js/programs.js', 'js/sample.js', 'js/export.js', 'js/app.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
 
