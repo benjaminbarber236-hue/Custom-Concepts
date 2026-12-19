@@ -28,7 +28,10 @@ The first time, pick a starter program: **Full body** (3 days), **Push / Pull / 
 
 Exercises log weight × reps, bodyweight reps (with optional added weight), or time and distance for cardio.
 
-**Settings** (the gear on Train): pounds or kilograms, weekly goal, rest timer length, light/dark, account, backup and restore, export every set as a CSV, sample data, erase.
+**Settings** (the gear on Train): pounds or kilograms, weekly goal, rest timer length, light/dark, account, backup and restore, **Download all (ZIP)**, sample data, erase.
+
+## Download all (ZIP)
+One tap in Settings → Your data saves `gym-export-<date>.zip` with separate spreadsheet files: `sessions.csv` (workouts you did), `lifts.csv` (every set), `cardio.csv` (runs and other time and distance work), `planned_routines.csv` (your routines, kept apart from sessions), `weigh_ins.csv`, `personal_records.csv`, `goals.csv`, `notes.csv`, `exercises.csv`, `measurements.csv` (headings only; the app doesn't record measurements yet) and `gym-backup.json`, which **Restore backup** reads. Every row keeps the same ID from one export to the next, so a newer export replaces an older one row for row. The ZIP is made on the phone; nothing is uploaded.
 
 ## Using it on your phone
 Open **https://benjaminbarber236-hue.github.io/Custom-Concepts/gym/** in Safari, then tap **Share → Add to Home Screen**. On Android use Chrome, **⋮ → Install app**.
@@ -43,6 +46,7 @@ js/util.js              dates, icons, toast, bottom sheet (shared with Life and 
 js/programs.js          the starting exercise list and starter programs
 js/store.js             data (phone or Supabase), records, suggestions
 js/sample.js            sample data (8 weeks of Push / Pull / Legs)
+js/export.js            Download all: CSV files in one ZIP
 js/app.js               screens, workout logger, rest timer, charts
 js/supabase.js          Supabase client (same file as Job Tracker)
 sw.js, manifest.webmanifest, icons/   offline support and home-screen install

@@ -626,7 +626,8 @@
       <section class="card sec">
         <h2>Your data</h2>
         <p class="muted small">${S.mode === 'cloud' ? 'Saved to your account and kept on this phone too, so it works at a gym with no signal.' : 'Everything is saved on this phone, in this browser only. Save a backup now and then.'}${s.lastBackup ? ` Last backup: ${u.relDay(s.lastBackup.slice(0, 10))}.` : ''}</p>
-        <div class="actions"><button class="btn primary sm" data-act="backup">Save backup</button><button class="btn sm" data-act="restore">Restore backup</button><button class="btn sm" data-act="csv">Export sets (CSV)</button></div>
+        <p class="muted small">Download all: every workout, set, run, weigh-in, routine, note, goal and record as separate spreadsheet files (CSV) in one ZIP, plus the backup.</p>
+        <div class="actions"><button class="btn primary sm" data-act="backup">Save backup</button><button class="btn sm" data-act="restore">Restore backup</button><button class="btn sm" data-act="zip">Download all (ZIP)</button></div>
       </section>
       ${installEvent ? `<section class="card sec"><h2>Home screen</h2><button class="btn sm" data-act="install">Add to home screen</button></section>` : ''}
       <section class="card sec">
@@ -722,11 +723,10 @@
     'ex-edit'(el) { exerciseSheet(S.exById(el.dataset.id)); },
     setting(el) { const k = el.dataset.k; S.db.settings[k] = /^(rest|weekGoal)$/.test(k) ? Number(el.value) : el.value; S.save(); if (k === 'theme') applyTheme(); },
     begin(el) { S.begin(el.dataset.id || ''); go(el.dataset.id ? '#/train' : '#/routines'); if (el.dataset.id) u.toast('Your routines are ready'); },
-    csv() {
-      const q = (x) => `"${String(x == null ? '' : x).replace(/"/g, '""')}"`;
-      const rows = [['Date', 'Workout', 'Exercise', 'Set', 'Weight (' + unit() + ')', 'Reps / minutes', 'Distance', 'Warm-up']];
-      S.finished().slice().reverse().forEach((w) => w.entries.forEach((e) => e.sets.forEach((s, i) => rows.push([w.date, w.name, exLabel(e), i + 1, s.w || '', s.r || '', s.d || '', s.warm ? 'yes' : '']))));
-      u.download('gym-sets.csv', rows.map((r) => r.map(q).join(',')).join('\n'), 'text/csv');
+    async zip() {
+      S.db.settings.lastBackup = new Date().toISOString(); // the ZIP holds the full backup too
+      const bytes = L.exporter.build(S);
+      if (await u.download(`gym-export-${u.today()}.zip`, bytes, 'application/zip')) { S.save(); render(); u.toast('Downloaded: everything in one ZIP'); }
     },
     async backup() { if (await u.download(`gym-backup-${u.today()}.json`, S.exportJSON(), 'application/json')) { render(); u.toast('Backup saved'); } },
     async signup() { await doSignin(true); },
