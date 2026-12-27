@@ -17,6 +17,9 @@
   // "Lateral raise (Cable)" when the exercise has more than one way to do it.
   const exLabel = (e) => { const x = S.exById(e.ex); return exName(e.ex) + (x && x.equip && x.equip.length > 1 && S.vOf(e) ? ` (${S.vOf(e)})` : ''); };
   const exVar = {}; // exercise id -> equipment shown on its page
+  // Switches always show equipment in one fixed order (Barbell, Dumbbell, Cable, Machine…), so
+  // Dumbbell and Cable sit on the same side on every exercise. The usual one is still the first saved.
+  const eqOrder = (list) => list.slice().sort((a, b) => { const i = (q) => { const n = P.EQUIP.indexOf(q); return n < 0 ? 99 : n; }; return i(a) - i(b); });
   const mins = (m) => u.hrs(m);
   const clock = (sec) => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
   const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '');
@@ -178,7 +181,7 @@
         <a href="#/exercise/${esc(e.ex)}" class="ename"><b>${esc(x.name)}</b>${e.target ? `<small class="muted"> · goal ${e.target}${time ? '' : ' reps'}</small>` : ''}</a>
         <button class="icon-btn sm" data-act="entry-menu" data-w="${w.id}" data-e="${ei}" aria-label="Exercise options">${icon('dots')}</button>
       </div>
-      ${eq ? `<div class="equip" role="group" aria-label="Equipment">${eq.map((q) => `<button class="${q === v ? 'on' : ''}" data-act="set-v" data-w="${w.id}" data-e="${ei}" data-v="${esc(q)}" aria-pressed="${q === v}">${esc(q)}</button>`).join('')}</div>` : ''}
+      ${eq ? `<div class="equip" role="group" aria-label="Equipment">${eqOrder(eq).map((q) => `<button class="${q === v ? 'on' : ''}" data-act="set-v" data-w="${w.id}" data-e="${ei}" data-v="${esc(q)}" aria-pressed="${q === v}">${esc(q)}</button>`).join('')}</div>` : ''}
       ${eq && !lt && w.active ? `<p class="hint">First time with ${esc(v.toLowerCase())}${v === 'Dumbbell' ? '. Log the weight of one dumbbell' : ''}.</p>` : ''}
       ${sug && sug.weight !== sug.from ? `<p class="hint up">${icon('up', 'sm')} Try <b>${esc(S.fmtW(sug.weight))}</b>. ${esc(sug.reason)}.</p>` : sug ? `<p class="hint">${esc(sug.reason)}.</p>` : ''}
       ${e.note ? `<p class="small muted pre">${esc(e.note)}</p>` : ''}
@@ -283,7 +286,7 @@
       ${r.items.length ? `<div class="card list">${r.items.map((it, i) => `<div class="ritem">
           <div class="row"><a href="#/exercise/${esc(it.ex)}" class="grow"><b>${esc(exName(it.ex))}</b></a>
             <span class="row move"><button class="icon-btn sm" data-act="ritem-move" data-id="${r.id}" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">${icon('up')}</button><button class="icon-btn sm" data-act="ritem-move" data-id="${r.id}" data-i="${i}" data-d="1" ${i === r.items.length - 1 ? 'disabled' : ''} aria-label="Move down">${icon('down')}</button><button class="icon-btn sm" data-act="ritem-del" data-id="${r.id}" data-i="${i}" aria-label="Remove">${icon('x')}</button></span></div>
-          ${((S.exById(it.ex) || {}).equip || []).length > 1 ? `<div class="equip">${S.exById(it.ex).equip.map((q) => `<button class="${(it.v || S.exById(it.ex).equip[0]) === q ? 'on' : ''}" data-act="ritem-v" data-id="${r.id}" data-i="${i}" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}
+          ${((S.exById(it.ex) || {}).equip || []).length > 1 ? `<div class="equip">${eqOrder(S.exById(it.ex).equip).map((q) => `<button class="${(it.v || S.exById(it.ex).equip[0]) === q ? 'on' : ''}" data-act="ritem-v" data-id="${r.id}" data-i="${i}" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}
           <div class="row sr">
             <span class="stepper-sm"><button data-act="ritem-sets" data-id="${r.id}" data-i="${i}" data-d="-1" aria-label="Fewer sets">−</button><b>${it.sets}</b><button data-act="ritem-sets" data-id="${r.id}" data-i="${i}" data-d="1" aria-label="More sets">+</button><small>sets</small></span>
             <span class="times">×</span>
@@ -403,7 +406,7 @@
     return `<a href="#/progress" class="back">${icon('left')} Progress</a>
       ${head(x.name, `${esc(x.muscle)} · ${esc((P.KINDS.find(([k]) => k === kind) || [, ''])[1])}`, `<button class="btn sm" data-act="ex-edit" data-id="${x.id}">Edit</button>`)}
       ${x.notes ? `<p class="card small pre">${esc(x.notes)}</p>` : ''}
-      ${eq ? `<div class="seg">${eq.map((q) => `<label><input type="radio" name="exv" value="${esc(q)}" ${q === v ? 'checked' : ''} data-act="ex-v" data-id="${x.id}"><span>${esc(q)}</span></label>`).join('')}</div>` : ''}
+      ${eq ? `<div class="seg">${eqOrder(eq).map((q) => `<label><input type="radio" name="exv" value="${esc(q)}" ${q === v ? 'checked' : ''} data-act="ex-v" data-id="${x.id}"><span>${esc(q)}</span></label>`).join('')}</div>` : ''}
       <section class="stats">${stats.map(([b, s]) => `<div class="card stat"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('')}</section>
       ${chart.length >= 2 ? `<section class="card sec"><h2>${useTop ? 'Heaviest weight' : kind === 'weight' ? 'Estimated 1-rep max' : kind === 'body' ? 'Best set' : 'Time'}</h2>${lineChart(chart, (v) => (kind === 'time' ? Math.round(v) + 'm' : n1(v)))}
         ${kind === 'weight' && !useTop ? `<p class="muted small">The weight you could likely lift once, worked out from your best set each workout. It rises as you get stronger, even when you change reps.</p>` : ''}</section>` : ''}
