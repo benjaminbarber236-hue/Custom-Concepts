@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearthlands</title>
+<meta name="claude:search" content="Hearthlands is a turn-based strategy game on a hex map. Roll dice for resources, build towns, march troops through the clouds, fight with dice, hold regions, learn tech, and run a farm that fills orders for coins. One player against one to three computer clans. Bright board-game look with a teal sea and chunky tiles. A mix of 4X, settlement trading, world conquest and farming games.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div id="game">
+  <header>
+    <div id="scores" aria-label="Points"></div>
+    <div id="stock" aria-label="Your resources"></div>
+  </header>
+  <main id="stage">
+    <svg id="map" role="img" aria-label="Hex map of the island"></svg>
+    <div id="dice" aria-live="polite"></div>
+    <div id="toast" role="status"></div>
+    <div id="zoom"><button data-a="zoom:0.8" aria-label="Zoom in">+</button><button data-a="zoom:1.25" aria-label="Zoom out">−</button><button data-a="home" aria-label="Go to my town"><svg viewBox="-12 -12 24 24"><path d="M-9 0 0-8 9 0H6V8H2V3H-2V8H-6V0Z"/></svg></button></div>
+  </main>
+  <section id="side">
+    <nav id="tabs"></nav>
+    <div id="panel"></div>
+    <footer id="act"></footer>
+  </section>
+</div>
+<div id="cover" hidden></div>
+<script src="js/rules.js"></script>
+<script src="js/art.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

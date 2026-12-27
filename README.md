@@ -65,6 +65,8 @@ And **Cabins**, a planner for buying land and building cabins on it, at **https:
 
 And **Gym**, a workout log with routines, a rest timer and progress charts, at **https://benjaminbarber236-hue.github.io/Custom-Concepts/gym/**. See `gym/README.md`.
 
+And **Hearthlands**, a strategy game mixing Polytopia, Catan, Risk and Hay Day, at **https://benjaminbarber236-hue.github.io/Custom-Concepts/hearthlands/**. See `hearthlands/README.md`.
+
 ### On a computer
 Open `index.html` directly in a browser, or run `python3 -m http.server` in this folder and go to http://localhost:8000.
 
