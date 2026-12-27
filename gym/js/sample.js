@@ -29,6 +29,18 @@
         }),
       };
     });
+    // Splits: PPL once (3 days) or twice through (6 days), and a 4-day upper / lower.
+    const ul = L.programs.PROGRAMS.find((p) => p.id === 'ul').routines.map(([name, items], n) => ({ id: uid(), n: 3 + n, name, notes: '', items: items.map(([ex, sets, reps]) => ({ ex: byName(ex).id, sets, reps })) }));
+    d.routines = d.routines.concat(ul);
+    const ppl = d.routines.slice(0, 3).map((r) => r.id);
+    d.splits = [
+      { id: uid(), n: 0, name: 'PPL (3 days)', days: 3, routines: ppl.slice() },
+      { id: uid(), n: 1, name: 'Upper / Lower (4 days)', days: 4, routines: ul.map((r) => r.id) },
+      { id: uid(), n: 2, name: 'PPL twice (6 days)', days: 6, routines: ppl.slice() },
+    ];
+    d.settings.split = d.splits[0].id;
+    d.settings.weekPlan = {};
+    for (let i = 1; i <= 8; i++) d.settings.weekPlan[u.addDays(u.weekStart(t), -7 * i)] = d.splits[0].id;
     d.body = [];
     for (let i = 56; i >= 0; i -= 4) d.body.push({ id: uid(), date: u.addDays(t, -i), weight: Math.round((186 - (56 - i) * 0.06 + (rnd() - 0.5) * 1.6) * 10) / 10 });
     d.settings.started = true;

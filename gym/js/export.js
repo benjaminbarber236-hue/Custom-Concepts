@@ -64,6 +64,15 @@ L.exporter = (function () {
       });
     });
 
+    // Splits: which routines each week plan goes through, and which split each week used.
+    const splitRows = [];
+    db.splits.forEach((x, si) => {
+      const rs = S.splitRoutines(x);
+      if (!rs.length) splitRows.push([x.id, si + 1, x.name, x.days, db.settings.split === x.id ? 'yes' : '', '', '', '']);
+      rs.forEach((r, i) => splitRows.push([x.id, si + 1, x.name, x.days, db.settings.split === x.id ? 'yes' : '', i + 1, r.name, r.id]));
+    });
+    const weekRows = Object.entries(db.settings.weekPlan || {}).sort().map(([wkStart, id]) => { const x = db.splits.find((y) => y.id === id); return [wkStart, x ? x.name : id ? '(deleted split)' : 'none', x ? x.days : db.settings.weekGoal || 3, S.weekCount(wkStart)]; });
+
     const weighIns = db.body.slice().sort((a, b) => a.date.localeCompare(b.date)).map((b) => [b.id, b.date, b.weight, unit]);
 
     const exercises = db.exercises.map((x) => [x.id, x.name, x.muscle, { weight: 'weight × reps', body: 'bodyweight reps', time: 'time & distance' }[x.kind] || x.kind, (x.equip || []).join(' / '),
@@ -99,7 +108,9 @@ L.exporter = (function () {
 
     const t = L.u.today(), wk = L.u.weekStart(t);
     const goals = [
-      ['Weekly workout goal', db.settings.weekGoal || 3, 'workouts a week'],
+      ['Split in use', (S.activeSplit() || {}).name || 'none', S.activeSplit() ? S.activeSplit().days + ' days a week' : ''],
+      ['Goal this week', S.goalFor(wk), 'workouts'],
+      ['Weekly workout goal (weeks with no split)', db.settings.weekGoal || 3, 'workouts a week'],
       ['Workouts this week', S.weekCount(wk), 'workouts (week starting ' + wk + ')'],
       ['Weeks in a row on goal', S.weekStreak(), 'weeks'],
       ['Rest timer', db.settings.rest || 0, 'seconds (0 = off)'],
@@ -115,6 +126,8 @@ L.exporter = (function () {
       'lifts.csv              One row per set of weight or bodyweight exercises. W = warm-up set.',
       'cardio.csv             One row per run, ride, row or other time-and-distance set.',
       'planned_routines.csv   Your routines: the workouts you plan to do. Kept apart from sessions.',
+      'planned_splits.csv     Your splits (3-day, 6-day …): days a week and the routines each goes through, in order.',
+      'split_weeks.csv        Which split you picked each week, its goal, and how many workouts you did.',
       'weigh_ins.csv          Body weight entries.',
       'personal_records.csv   Bests for each exercise (and each piece of equipment), worked out from your sets.',
       'goals.csv              Weekly goal, current week and streak, and settings.',
@@ -134,6 +147,8 @@ L.exporter = (function () {
       ['lifts.csv', csv(['set_id', 'session_id', 'date', 'session', 'exercise', 'exercise_id', 'equipment', 'body_part', 'type', 'set', 'warm_up', 'weight', 'unit', 'reps', 'volume', 'est_1rm', 'goal_reps', 'status', 'exercise_note'], lifts)],
       ['cardio.csv', csv(['set_id', 'session_id', 'date', 'exercise', 'equipment', 'set', 'minutes', 'distance', 'distance_unit', 'minutes_per_' + dist, 'status', 'note'], cardio)],
       ['planned_routines.csv', csv(['routine_id', 'routine_order', 'routine', 'exercise_order', 'exercise', 'exercise_id', 'equipment', 'sets', 'target', 'target_unit', 'routine_notes'], planned)],
+      ['planned_splits.csv', csv(['split_id', 'split_order', 'split', 'days_a_week', 'in_use', 'routine_order', 'routine', 'routine_id'], splitRows)],
+      ['split_weeks.csv', csv(['week_starting', 'split', 'goal', 'workouts_done'], weekRows)],
       ['weigh_ins.csv', csv(['weigh_in_id', 'date', 'weight', 'unit'], weighIns)],
       ['personal_records.csv', csv(['exercise', 'equipment', 'record', 'value', 'unit', 'date', 'session_id'], prs)],
       ['goals.csv', csv(['item', 'value', 'note'], goals)],
