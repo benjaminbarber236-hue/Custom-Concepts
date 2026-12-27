@@ -19,6 +19,7 @@ button.go{background:var(--gold);box-shadow:0 4px 0 #d08d00}button.red{backgroun
 #goal{background:var(--ink);color:#fff;border-radius:16px;padding:8px 14px;font-size:15px}
 #goal b{color:var(--gold);white-space:nowrap}#goal u{display:block;height:7px;border-radius:5px;background:#46568c;margin-top:5px;overflow:hidden;text-decoration:none}#goal u i{display:block;height:100%;background:var(--gold)}#goal .ic{width:18px;height:18px;vertical-align:-4px}
 #side{position:absolute;right:10px;top:76px;display:grid;gap:8px}#side button{width:46px;padding:0;background:#fff;font-size:19px}#side svg{width:22px;height:22px;vertical-align:middle;fill:var(--ink)}
+#mini{position:absolute;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));width:132px;height:84px;background:rgba(39,195,234,.85);border:3px solid #fff;border-radius:12px;pointer-events:auto;touch-action:none;box-sizing:content-box;box-shadow:0 3px 0 rgba(34,48,92,.25)}
 #toast{position:absolute;left:50%;top:38%;transform:translate(-50%,-10px);font:400 25px/1.1 "Titan One","Baloo 2",sans-serif;color:#fff;text-align:center;-webkit-text-stroke:6px var(--ink);paint-order:stroke fill;opacity:0;transition:.25s;width:calc(100% - 40px)}#toast.on{opacity:1;transform:translate(-50%,0)}
 #sheet{position:absolute;left:10px;right:10px;bottom:10px;max-width:520px;max-height:46%;overflow-y:auto;margin:auto;background:#fff;border-radius:22px;padding:14px 16px 16px;box-shadow:0 5px 0 rgba(34,48,92,.3);display:grid;gap:10px}
 #sheet header{display:flex;gap:10px;align-items:start}#sheet header div{flex:1}#sheet header button{min-height:44px;width:44px;padding:0;flex:none}
@@ -26,8 +27,8 @@ button.go{background:var(--gold);box-shadow:0 4px 0 #d08d00}button.red{backgroun
 .shop{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:9px}.shop button{padding:4px 6px 8px;font-size:15px;display:grid;justify-items:center;gap:2px;align-content:start}.shop canvas{width:64px;height:56px}
 .cost{white-space:nowrap;font-size:15px}.cost.no{color:#c5141f}.cost .ic{width:17px;height:17px;vertical-align:-4px}
 .row{display:flex;gap:9px;flex-wrap:wrap}.row button{flex:1 1 120px}
-#cover{position:fixed;inset:0;overflow-y:auto;display:grid;align-content:end;background:linear-gradient(transparent 12%,rgba(27,63,174,.75) 34%,#1b3fae 62%)}
-#cover .box{padding:18px max(18px,calc(50% - 300px)) 26px;color:#fff;display:grid;gap:14px}
+#cover{position:fixed;inset:0;overflow-y:auto;display:flex;flex-direction:column;background:linear-gradient(rgba(27,63,174,.3),rgba(27,63,174,.8) 22%,#1b3fae 60%)}
+#cover .box{margin-top:auto;width:100%;padding:18px max(18px,calc(50% - 300px)) 26px;color:#fff;display:grid;gap:14px}
 #cover h1{font-size:clamp(42px,11vw,72px);color:#fff;-webkit-text-stroke:12px var(--ink);paint-order:stroke fill;text-align:center}
 #cover p{font-size:18px;text-align:center}.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.seg{display:flex;gap:8px;margin-top:4px}.seg button{flex:1}.seg button[aria-pressed=true]{background:var(--gold);box-shadow:0 4px 0 #d08d00}
 #cover .big{font:400 25px/1 "Titan One",sans-serif;min-height:64px;border-radius:20px}
@@ -44,3 +45,14 @@ h3{font:400 18px/1.1 "Titan One","Baloo 2",sans-serif;margin:0}
 .foe{border-radius:16px;padding:10px 12px;display:grid;gap:7px;box-shadow:inset 0 0 0 3px var(--c)}
 @media(max-width:480px){#res{gap:4px}#res div{font-size:15px;padding:3px 7px 3px 3px;gap:2px}#res .ic{width:20px;height:20px}#sheet{max-height:56%}.paths{gap:5px}.paths button,.paths div{padding:6px}}
 .shop.duo{grid-template-columns:repeat(2,minmax(0,1fr))}
+.shop .up{color:#1b7a3a;font-weight:800}
+.traits{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px;font-weight:600}.traits .ic{width:19px;height:19px;vertical-align:-5px;margin-right:3px}
+#cover:has(.shape){background:#1b3fae}
+#cover .shape{margin-top:0;padding-top:0;padding-bottom:0;gap:12px}
+.shape header,.shape footer{position:sticky;background:#1b3fae;z-index:1;padding:12px 0}.shape header{top:0;display:flex;align-items:center;gap:10px}.shape header h2{flex:1}.shape header button{width:46px;padding:0;font-size:20px;flex:none}.shape footer{bottom:0;display:grid}
+.left{background:var(--gold);color:var(--ink);border-radius:14px;padding:6px 12px;font-weight:800;white-space:nowrap}.left b{font:400 21px/1 "Titan One",sans-serif}
+#cover .shape p{text-align:left;font-size:16px}
+.styles{display:flex;flex-wrap:wrap;gap:8px}.styles button{flex:1 1 auto;font-size:15px;padding:6px 11px}.styles button[aria-pressed=true]{background:var(--gold);box-shadow:0 4px 0 #d08d00}
+.perks{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:8px}.perks>div{background:#dfe7fb;color:var(--ink);border-radius:16px;padding:8px 10px;display:flex;align-items:center;gap:9px}.perks>div.on{background:#fff}.perks>div>div{flex:1;display:grid;gap:3px}.perks b{font-size:16px;line-height:1.1}.perks small{font-size:14px;font-weight:600;line-height:1.15}.perks>div>.ic{width:30px;height:30px}
+.perks i{display:flex;gap:4px}.perks u{width:18px;height:7px;border-radius:4px;background:#b9c6e6}.perks u.on{background:var(--blue)}.perks button{width:46px;padding:0;font-size:22px;flex:none}
+@media(max-width:400px){.shape header h2{font-size:18px}.left{padding:6px 9px;font-size:14px}.seg{gap:6px}.seg button{padding:8px 4px}}

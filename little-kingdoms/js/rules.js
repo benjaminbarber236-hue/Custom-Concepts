@@ -1,8 +1,48 @@
 /* Little Kingdoms: the living world. Runs in real time through step(s, dt). No DOM in here,
    so tools/simulate.js can play fast-forward matches in Node. Player 0 is the person. */
 const K = (() => {
-  const N = 19, GOODS = ['wheat', 'wood', 'stone', 'gold'];
-  const REALMS = [{ name: 'Your kingdom', color: '#2f6bff' }, { name: 'Ruby Realm', color: '#f0323c' }, { name: 'Violet Court', color: '#9a3df0' }, { name: 'Amber Crown', color: '#ff8a00' }];
+  // n: grid width. lands/r: for each number of rivals. pace stretches how late a rival may start a Wonder
+  const SIZES = {
+    small: { name: 'Small', n: 19, most: 3, lands: [0, 10, 13, 15], r: [0, 8.1, 8.9, 9.4], pace: 1 },
+    medium: { name: 'Medium', n: 25, most: 4, lands: [0, 21, 23, 24, 24], r: [0, 11.4, 11.8, 12, 12], pace: 1.6 },
+    large: { name: 'Large', n: 33, most: 5, lands: [0, 38, 40, 41, 42, 42], r: [0, 15.4, 15.8, 16, 16, 16], pace: 2.8 },
+    huge: { name: 'Huge', n: 41, most: 5, lands: [0, 60, 62, 64, 65, 66], r: [0, 19.4, 19.7, 20, 20, 20], pace: 3.8 },
+  };
+  // What battle points buy. Every number shown to the player comes from the same table the rules read.
+  const pc = (n, k) => `+${n * k}%`;
+  const PERKS = {
+    knight: { group: 'Soldiers', name: 'Strong knights', icon: 'u0', max: 5, cost: 1, by: 12, d: n => `${pc(n, 12)} strength` },
+    archer: { group: 'Soldiers', name: 'Strong archers', icon: 'u1', max: 5, cost: 1, by: 12, d: n => `${pc(n, 12)} strength` },
+    rider: { group: 'Soldiers', name: 'Strong riders', icon: 'u2', max: 5, cost: 1, by: 12, d: n => `${pc(n, 12)} strength` },
+    cat: { group: 'Soldiers', name: 'Strong catapults', icon: 'u3', max: 5, cost: 1, by: 12, d: n => `${pc(n, 12)} strength and wall breaking` },
+    drill: { group: 'Soldiers', name: 'Fast training', icon: 'clock', max: 5, cost: 1, by: 10, d: n => `Soldiers train ${n * 10}% faster` },
+    feet: { group: 'Soldiers', name: 'Swift marching', icon: 'boot', max: 5, cost: 1, by: 12, d: n => `Armies move ${n * 12}% faster` },
+    walls: { group: 'Soldiers', name: 'Thick walls', icon: 'shield', max: 5, cost: 1, by: 15, d: n => `${pc(n, 15)} defense in all your lands` },
+    farm: { group: 'Resources', name: 'Rich farms', icon: 'wheat', max: 5, cost: 1, by: 15, d: n => `${pc(n, 15)} wheat` },
+    wood: { group: 'Resources', name: 'Tall forests', icon: 'wood', max: 5, cost: 1, by: 15, d: n => `${pc(n, 15)} wood` },
+    mine: { group: 'Resources', name: 'Deep quarries', icon: 'stone', max: 5, cost: 1, by: 15, d: n => `${pc(n, 15)} stone` },
+    gold: { group: 'Resources', name: 'Wealthy towns', icon: 'gold', max: 5, cost: 1, by: 15, d: n => `${pc(n, 15)} gold from cottages` },
+    land: { group: 'Starting layout', name: 'Extra village', icon: 'flag', max: 2, cost: 3, d: n => `Begin with ${n} more village${n > 1 ? 's' : ''}` },
+    built: { group: 'Starting layout', name: 'Ready buildings', icon: 'house', max: 4, cost: 1, d: n => 'Begin with a ' + ['lumber camp', 'cottage', 'quarry', 'barracks'].slice(0, n).join(', ') },
+    guard: { group: 'Starting layout', name: 'Bigger garrison', icon: 'u0', max: 5, cost: 1, d: n => `Begin with ${n * 3} more soldiers` },
+    stock: { group: 'Starting layout', name: 'Full stores', icon: 'chest', max: 5, cost: 1, d: n => `Begin with +${n * 8} wheat, +${n * 10} wood, +${n * 5} stone, +${n * 8} gold` },
+    wise: { group: 'Starting layout', name: 'Wise council', icon: 'scroll', max: 3, cost: 1, d: n => `Begin with ${n} scroll${n > 1 ? 's' : ''} for laws` },
+  };
+  // Ready-made kingdoms: spent from left to right until the points run out. Rivals pick from these too.
+  const STYLES = {
+    balanced: { name: 'Balanced', plan: { knight: 1, archer: 1, rider: 1, farm: 2, wood: 2, gold: 2, drill: 2, mine: 1, guard: 1, walls: 1, stock: 1, cat: 1, feet: 1, wise: 1, built: 2 } },
+    archers: { name: 'Master archers', plan: { archer: 5, drill: 3, wood: 2, farm: 2, walls: 2, guard: 1, feet: 3, gold: 2 } },
+    knights: { name: 'Iron knights', plan: { knight: 5, farm: 3, drill: 3, guard: 3, walls: 1, gold: 3, mine: 2 } },
+    riders: { name: 'Horse lords', plan: { rider: 5, feet: 3, farm: 3, gold: 3, drill: 3, guard: 3 } },
+    siege: { name: 'Siege crafters', plan: { cat: 5, wood: 3, mine: 3, knight: 3, drill: 3, farm: 3 } },
+    harvest: { name: 'Rich harvest', plan: { farm: 4, wood: 4, gold: 4, mine: 3, built: 3, drill: 2 } },
+    walls: { name: 'Mountain keep', plan: { walls: 5, archer: 3, mine: 3, gold: 2, built: 2, guard: 3, wood: 2 } },
+    settlers: { name: 'First settlers', plan: { land: 2, built: 4, guard: 2, farm: 2, drill: 2, wood: 2, gold: 2 } },
+  };
+  const spent = b => Object.entries(b || {}).reduce((a, [k, n]) => a + n * PERKS[k].cost, 0);
+  function styled(key, points) { const b = {}; for (const [k, n] of Object.entries(STYLES[key].plan)) for (let i = 0; i < n; i++) if (points >= PERKS[k].cost) { b[k] = (b[k] || 0) + 1; points -= PERKS[k].cost; } return b; }
+  const GOODS = ['wheat', 'wood', 'stone', 'gold'];
+  const REALMS = [{ name: 'Your kingdom', color: '#2f6bff' }, { name: 'Ruby Realm', color: '#f0323c' }, { name: 'Violet Court', color: '#9a3df0' }, { name: 'Amber Crown', color: '#ff8a00' }, { name: 'Rose Garden', color: '#ff5fb0' }, { name: 'Midnight Guard', color: '#3c4358' }];
   const B = { // on: which ground it needs. make/time: what fills up, ready to be tapped
     farm: { gives: 'wheat', name: 'Farm', on: 'grass', cost: { wood: 5 }, make: 'wheat', n: 4, time: 9, d: 'Grows wheat to feed knights.' },
     lumber: { gives: 'wood', name: 'Lumber camp', on: 'forest', cost: { gold: 6 }, make: 'wood', n: 4, time: 10, d: 'Cuts wood for building.' },
@@ -38,14 +78,14 @@ const K = (() => {
   };
   const WONDER = { cost: { wood: 110, stone: 90, gold: 110 }, time: 150 };
   const LEVEL = { easy: { grow: .5, calm: 330, nerve: 1.5, guard: 20, wit: .1 }, normal: { grow: .8, calm: 240, nerve: 1.2, guard: 30, wit: .4 }, hard: { grow: 1.05, calm: 170, nerve: 1.08, guard: 38, wit: .55 } };
-  const NAMES = ['Oakford', 'Honeywick', 'Pebble Bay', 'Dunmere', 'Foxhollow', 'Brightwater', 'Applecross', 'Thornbury', 'Goosefield', 'Ravenhill', 'Cloverdale', 'Milkwood', 'Stonebridge', 'Puddleton'];
+  const NAMES = ['Oakford', 'Honeywick', 'Pebble Bay', 'Dunmere', 'Foxhollow', 'Brightwater', 'Applecross', 'Thornbury', 'Goosefield', 'Ravenhill', 'Cloverdale', 'Milkwood', 'Stonebridge', 'Puddleton', ...['Amber', 'Bramble', 'Copper', 'Daisy', 'Elder', 'Fern', 'Hazel', 'Ivy', 'Juniper', 'Larch', 'Maple', 'Otter', 'Primrose'].flatMap(a => ['ford', 'wick', 'mere', 'dale'].map(b => a + b))];
   const GOALS = [
     { t: 'Swipe across your farms to gather 8 wheat', k: 'wheat', n: 8, gift: { wood: 8 } },
     { t: 'Tap a patch of trees and build a lumber camp', b: 'lumber', n: 2, gift: { wood: 8, gold: 6 } },
     { t: 'Drag from your castle to a village to capture it', k: 'taken', n: 1, gift: { wood: 15, gold: 10 } },
+    { t: 'Build a quarry on rocks', b: 'quarry', n: 1, gift: { stone: 8 } },
     { t: 'Build a barracks on open grass', b: 'barracks', n: 1, gift: { wheat: 12 } },
     { t: 'Build a cottage so your people pay gold', b: 'cottage', n: 1, gift: { wood: 10 } },
-    { t: 'Build a quarry on rocks', b: 'quarry', n: 1, gift: { stone: 8 } },
     { t: 'Set a barracks to train archers, and train 3', k: 'u1', n: 3, gift: { wheat: 10, wood: 10 } },
     { t: 'Open the council and pass your first law', k: 'laws', n: 1, gift: { gold: 15 } },
     { t: 'Upgrade a village to a town, which gathers for you', k: 'seats', n: 1, gift: { gold: 25 } },
@@ -57,37 +97,46 @@ const K = (() => {
   ];
   const rnd = n => Math.floor(Math.random() * n), pick = a => a[rnd(a.length)], sum = a => a.reduce((x, y) => x + y, 0);
   const mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1);[a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const tile = (s, x, y) => x < 0 || y < 0 || x >= N || y >= N ? null : s.tiles[y * N + x];
+  const tile = (s, x, y) => x < 0 || y < 0 || x >= s.n || y >= s.n ? null : s.tiles[y * s.n + x];
+  const byLand = new WeakMap(), plotsOf = (s, i) => { let m = byLand.get(s.tiles); if (!m) { m = s.lands.map(() => []); for (const t of s.tiles) if (t.d >= 0) m[t.d].push(t); byLand.set(s.tiles, m); } return m[i]; }; // which tiles make up a land never changes
+  const perk = (s, p, k) => (p < 0 ? 0 : p ? s.rivals[p - 1].perks[k] : s.perks[k]) || 0, plus = (s, p, k) => 1 + perk(s, p, k) * PERKS[k].by / 100;
   const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-  function newGame({ rivals = 2, level = 'normal' } = {}) {
-    const want = [0, 10, 13, 15][rivals], mid = (N - 1) / 2, R = [0, 8.1, 8.9, 9.4][rivals], ph = Math.random() * 9;
-    const land = (x, y) => { const dx = x - mid, dy = y - mid, a = Math.atan2(dy, dx); return Math.hypot(dx, dy) < R + Math.sin(a * 3 + ph) * .8 + Math.sin(a * 5 + ph * 2) * .5; };
+  function newGame(o = {}) {
+    const { level = 'normal', size = 'small', points = 15, perks = {} } = o, Z = SIZES[size], rivals = Math.min(o.rivals || 2, Z.most), N = Z.n;
+    const want = Z.lands[rivals], mid = (N - 1) / 2, R = Z.r[rivals], ph = Math.random() * 9, wob = N / 19;
+    const land = (x, y) => { const dx = x - mid, dy = y - mid, a = Math.atan2(dy, dx); return Math.hypot(dx, dy) < R + (Math.sin(a * 3 + ph) * .8 + Math.sin(a * 5 + ph * 2) * .5) * Math.min(1.3, wob); };
     let seats = [];
-    for (let t = 0; t < 4000 && seats.length < want; t++) { const c = { x: rnd(N), y: rnd(N) }; if (land(c.x, c.y) && land(c.x + 1, c.y) && land(c.x - 1, c.y) && land(c.x, c.y + 1) && land(c.x, c.y - 1) && seats.every(o => gap(o, c) > 3.6)) seats.push(c); }
-    if (seats.length < want - 1) return newGame({ rivals, level });
-    const s = { v: 2, laws: {}, scrolls: 0, scrollIn: 75, eatIn: 10, hungry: false, heartIn: 60, why: '', level, time: 0, over: null, tiles: [], lands: [], armies: [], id: 1, fx: [], goal: 0, stat: {}, cart: null, cartIn: 12, train: true, res: { wheat: 6, wood: 20, stone: 4, gold: 14 }, rivals: [] };
+    for (let t = 0; t < 9000 && seats.length < want; t++) { const c = { x: rnd(N), y: rnd(N) }; if (land(c.x, c.y) && land(c.x + 1, c.y) && land(c.x - 1, c.y) && land(c.x, c.y + 1) && land(c.x, c.y - 1) && seats.every(o => gap(o, c) > 3.6)) seats.push(c); }
+    if (seats.length < want * .92 - .5) return newGame(o);
+    const s = { v: 3, n: N, size, points, perks: { ...perks }, carry: {}, laws: {}, scrolls: 0, scrollIn: 75, eatIn: 10, hungry: false, heartIn: 60, why: '', level, time: 0, over: null, tiles: [], lands: [], armies: [], id: 1, fx: [], goal: 0, stat: {}, cart: null, cartIn: 12, train: true, res: { wheat: 6, wood: 20, stone: 4, gold: 14 }, rivals: [] };
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const near = seats.map((c, i) => [gap(c, { x, y }), i]).sort((a, b) => a[0] - b[0])[0];
       s.tiles.push({ x, y, d: land(x, y) && near[0] < 4 ? near[1] : -1, g: 'grass', b: null, lv: 0, p: 0, v: rnd(4) });
     }
     s.lands = seats.map((c, i) => ({ x: c.x, y: c.y, name: '', own: -1, u: [0, 0, 0, 0], trait: null, rally: -1, rallyIn: 0, wonder: 0, lv: 1, castle: false, camp: false, seen: false, links: [], sieges: [], hurt: 0, tr: 0, coin: 0 }));
-    const names = mix([...NAMES]); s.lands.forEach((l, i) => { l.name = names[i]; tile(s, l.x, l.y).g = 'seat'; const back = tile(s, l.x - 1, l.y - 1); if (back?.d === i) back.g = 'lawn'; }); // the plot hidden behind each hall stays empty
+    const names = mix([...NAMES]); s.lands.forEach((l, i) => { l.name = names[i]; tile(s, l.x, l.y).g = 'seat'; for (const k of [1, 2]) { const back = tile(s, l.x - k, l.y - k); if (back?.d === i) back.g = 'lawn'; } }); // plots hidden behind each hall stay empty
     for (const t of s.tiles) if (t.d >= 0) for (const [dx, dy] of [[1, 0], [0, 1]]) { const o = tile(s, t.x + dx, t.y + dy); if (o && o.d >= 0 && o.d !== t.d) { const A = s.lands[t.d], C = s.lands[o.d]; if (!A.links.includes(o.d)) A.links.push(o.d); if (!C.links.includes(t.d)) C.links.push(t.d); } }
     const seen = new Set([0]), q = [0]; while (q.length) for (const j of s.lands[q.pop()].links) if (!seen.has(j)) { seen.add(j); q.push(j); }
     const plots = i => s.tiles.filter(t => t.d === i && t.g !== 'seat' && t.g !== 'lawn');
     const homes = [], roomy = s.lands.map((_, i) => i).filter(i => plots(i).length >= 9);
-    if (seen.size < s.lands.length || roomy.length < rivals + 1) return newGame({ rivals, level });
+    if (seen.size < s.lands.length || roomy.length < rivals + 1) return newGame(o);
     homes.push(pick(roomy)); while (homes.length <= rivals) { const f = i => Math.min(...homes.map(j => gap(s.lands[i], s.lands[j]))); homes.push(roomy.filter(i => !homes.includes(i)).reduce((a, b) => f(b) > f(a) ? b : a)); }
-    if (homes.some((h, k) => homes.some((j, m) => k < m && s.lands[h].links.includes(j)))) return newGame({ rivals, level });
+    if (homes.some((h, k) => homes.some((j, m) => k < m && s.lands[h].links.includes(j)))) return newGame(o);
     s.lands.forEach((l, i) => {
       const p = mix(plots(i)), home = homes.indexOf(i), kind = rnd(3), f = home >= 0 ? 3 : [2, 4, 1][kind], r = home >= 0 ? 2 : [1, 1, 3][kind];
       p.slice(0, f).forEach(t => t.g = 'forest'); p.slice(f, f + r).forEach(t => t.g = 'rock');
-      if (home >= 0) Object.assign(l, { own: home, u: home ? [{ easy: 8, normal: 11, hard: 13 }[level], { easy: 6, normal: 9, hard: 11 }[level], 0, 0] : [5, 4, 0, 0], castle: true }); else { const far = Math.min(...homes.map(h => gap(l, s.lands[h]))); l.camp = far > 6 && Math.random() < .7; l.u = l.camp ? [3, 3 + rnd(3), 9 + rnd(4), 0] : pick([[4 + rnd(4), 0, 0, 0], [0, 4 + rnd(4), 0, 0], [3, 3, 0, 0], [0, 0, 4 + rnd(3), 0]]); l.trait = Math.random() < .8 ? [pick(['horse', 'wood', 'high']), pick(['wood', 'high']), pick(['stone', 'gold', 'high'])][kind] : null; if (kind === 0 && Math.random() < .55) l.trait = pick(['wheat', 'gold']); }
+      if (home >= 0) Object.assign(l, { own: home, u: home ? [{ easy: 8, normal: 11, hard: 13 }[level], { easy: 6, normal: 9, hard: 11 }[level], 0, 0] : [5, 4, 0, 0], castle: true }); else { const far = Math.min(...homes.map(h => gap(l, s.lands[h]))); l.camp = far > 6 && Math.random() < .7 / wob ** 1.5; l.u = l.camp ? [3, 3 + rnd(3), 9 + rnd(4), 0] : pick([[4 + rnd(4), 0, 0, 0], [0, 4 + rnd(4), 0, 0], [3, 3, 0, 0], [0, 0, 4 + rnd(3), 0]]); l.trait = Math.random() < .8 ? [pick(['horse', 'wood', 'high']), pick(['wood', 'high']), pick(['stone', 'gold', 'high'])][kind] : null; if (kind === 0 && Math.random() < .55) l.trait = pick(['wheat', 'gold']); }
     });
     const lawn = i => plots(i).filter(t => t.g === 'grass' && !t.b);
     homes.forEach(h => lawn(h).slice(0, 2).forEach((t, k) => Object.assign(t, { b: 'farm', lv: 1, p: k ? 6 : 9 })));
-    const kinds = mix(Object.keys(TEMPER)); s.rivals = homes.slice(1).map((h, k) => ({ p: k + 1, think: 3 + k, build: 8 + k * 3, out: false, temper: kinds[k], truce: 0, angry: 0, focus: -1, focusFor: 0 })); s.home = homes[0];
+    const kinds = mix(Object.keys(TEMPER)), styles = mix(Object.keys(STYLES).filter(k => k !== 'balanced')); s.rivals = homes.slice(1).map((h, k) => ({ p: k + 1, think: 3 + k, build: 8 + k * 3, out: false, temper: kinds[k % 3], style: styles[k], perks: styled(styles[k], points), truce: 0, angry: 0, focus: -1, focusFor: 0 })); s.home = homes[0];
+    homes.forEach((h, p) => { // starting layout
+      const l = s.lands[h], best = strongest(['knight', 'archer', 'rider', 'cat'].map((k, i) => i < 3 ? perk(s, p, k) + (i ? 0 : .5) : -1)); l.u[best] += 3 * perk(s, p, 'guard');
+      ['lumber', 'cottage', 'quarry', 'barracks'].slice(0, perk(s, p, 'built')).forEach(b => { const t = plots(h).find(t => !t.b && t.g === B[b].on); if (t) Object.assign(t, { b, lv: 1, p: 0, u: b === 'barracks' ? best : 0 }); });
+      l.links.filter(j => s.lands[j].own < 0).sort((a, b) => s.lands[a].camp - s.lands[b].camp).slice(0, perk(s, p, 'land')).forEach(j => { Object.assign(s.lands[j], { own: p, camp: false, u: [3, 1, 0, 0] }); });
+    });
+    const st = perk(s, 0, 'stock'); pay(s, { wheat: 8 * st, wood: 10 * st, stone: 5 * st, gold: 8 * st }, 1); s.scrolls = perk(s, 0, 'wise');
     look(s); return s;
   }
 
@@ -107,25 +156,24 @@ const K = (() => {
   const touching = (s, t) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => tile(s, t.x + x, t.y + y)).filter(o => o && o.b && owner(s, o) === owner(s, t));
   // neighbours help each other: matching producers, cottages by a market, barracks by a forge
   const helpers = (s, t, b = t.b) => touching(s, { x: t.x, y: t.y, d: t.d }).filter(o => b === 'barracks' ? o.b === 'forge' : b === 'cottage' ? o.b === 'market' || o.b === 'cottage' : B[b].make && o.b === b).length;
-  const yieldOf = (s, t, b = t.b, lv = t.lv || 1) => { const g = B[b].make, l = s.lands[t.d]; return Math.round(B[b].n * [0, 1, 1.75, 3][lv] * (1 + .2 * helpers(s, t, b)) * (l.trait === g ? 1.5 : 1) * (b === 'farm' && law(s, 'water') || b === 'cottage' && law(s, 'tax') ? 1.33 : 1) * (law(s, 'golden') ? 1.4 : 1)); };
-  const trainTime = (s, t) => UNITS[t.u || 0].time / t.lv / (1 + .25 * helpers(s, t)) / (law(s, 'drill') ? 1.33 : 1) / (t.u === 2 && s.lands[t.d].trait === 'horse' ? 2 : 1);
+  const yieldOf = (s, t, b = t.b, lv = t.lv || 1) => { const g = B[b].make, l = s.lands[t.d]; return Math.round(10 * B[b].n * plus(s, 0, { wheat: 'farm', wood: 'wood', stone: 'mine', gold: 'gold' }[g]) * [0, 1, 1.75, 3][lv] * (1 + .2 * helpers(s, t, b)) * (l.trait === g ? 1.5 : 1) * (b === 'farm' && law(s, 'water') || b === 'cottage' && law(s, 'tax') ? 1.33 : 1) * (law(s, 'golden') ? 1.4 : 1)) / 10; };
+  const trainTime = (s, t) => UNITS[t.u || 0].time / t.lv / (1 + .25 * helpers(s, t)) / (law(s, 'drill') ? 1.33 : 1) / plus(s, 0, 'drill') / (t.u === 2 && s.lands[t.d].trait === 'horse' ? 2 : 1);
   const eats = s => { const n = s.lands.reduce((a, l) => a + (l.own === 0 ? tot(l.u) : 0), 0) + s.armies.reduce((a, x) => a + (x.p ? 0 : tot(x.u)), 0) + s.lands.reduce((a, l) => a + l.sieges.reduce((b, f) => b + (f.p ? 0 : tot(f.u)), 0), 0); return { n: Math.floor(n), food: Math.floor(n / 6 / (law(s, 'stores') ? 2 : 1)) }; };
-  const wall = (s, i) => { const l = s.lands[i]; return 1 + .3 * sum(s.tiles.filter(t => t.d === i && t.b === 'tower').map(t => t.lv)) + (l.castle ? (l.own ? 2 : 1) : 0) + (l.lv - 1) * .1 + (l.trait === 'high' ? .35 : 0) + (l.own === 0 && law(s, 'mason') ? .25 : 0); };
+  const wall = (s, i) => { const l = s.lands[i]; return 1 + .3 * sum(plotsOf(s, i).filter(t => t.b === 'tower').map(t => t.lv)) + (l.own >= 0 ? plus(s, l.own, 'walls') - 1 : 0) + (l.castle ? (l.own ? 2 : 1) : 0) + (l.lv - 1) * .1 + (l.trait === 'high' ? .35 : 0) + (l.own === 0 && law(s, 'mason') ? .25 : 0); };
   const edge = (s, p) => p < 0 ? 1 : p ? 1 + Math.min(.4, s.time / 2600) : 1 + .15 * Math.min(6, sum(s.tiles.filter(t => t.b === 'forge' && owner(s, t) === 0).map(t => t.lv)));
   const flank = (s, p, sides) => 1 + (sides - 1) * (p === 0 && law(s, 'pincer') ? .5 : .25);
 
   /* ---------- battle maths, shared by real fights, the forecast and the rivals ---------- */
-  const punch = (x, y) => { const n = tot(y) || 1; return x.reduce((a, k, i) => a + k * UNITS[i].hit * (UNITS[i].beats >= 0 ? 1 + 1.5 * y[UNITS[i].beats] / n : 1), 0); };
+  const hits = (s, p) => UNITS.map((U, i) => U.hit * plus(s, p, ['knight', 'archer', 'rider', 'cat'][i]));
+  const punch = (x, y, h) => { const n = tot(y) || 1; return x.reduce((a, k, i) => a + k * h[i] * (UNITS[i].beats >= 0 ? 1 + 1.5 * y[UNITS[i].beats] / n : 1), 0); };
   const lose = (u, dmg) => { const n = tot(u); if (n <= 0) return; const k = Math.max(0, 1 - dmg / n); for (let i = 0; i < 4; i++) u[i] *= k; };
-  function trade(s, a, p, sides, d, i, dt) {
-    const w = wall(s, i), cats = a[3] * (p === 0 && law(s, 'siege') ? 2 : 1), W = 1 + (w - 1) / (1 + cats * .45), hit = punch(a, d) * .16 * edge(s, p) * flank(s, p, sides) + .25, back = punch(d, a) * .16 * W * edge(s, s.lands[i].own) + .25;
-    lose(d, hit * dt); lose(a, back * dt);
-  }
-  function forecast(s, p, u, i, sides = 1) { const a = [...u], d = [...s.lands[i].u]; for (const f of s.lands[i].sieges) if (f.p === p) { f.u.forEach((n, k) => a[k] += n); sides = Math.max(sides, f.sides.length); } for (let k = 0; k < 400 && tot(a) >= .5 && tot(d) >= .5; k++) trade(s, a, p, sides, d, i, .25); return { win: tot(d) < .5, left: Math.round(tot(a)), foe: Math.round(tot(d)) }; }
+  const terms = (s, p, sides, i) => { const o = s.lands[i].own; return { w: wall(s, i) - 1, cat: .45 * (p === 0 && law(s, 'siege') ? 2 : 1) * plus(s, p, 'cat'), ha: hits(s, p), hd: hits(s, o), a: .16 * edge(s, p) * flank(s, p, sides), d: .16 * edge(s, o) }; };
+  function trade(c, a, d, dt) { const hit = punch(a, d, c.ha) * c.a + .25, back = punch(d, a, c.hd) * c.d * (1 + c.w / (1 + a[3] * c.cat)) + .25; lose(d, hit * dt); lose(a, back * dt); }
+  function forecast(s, p, u, i, sides = 1) { const a = [...u], d = [...s.lands[i].u]; for (const f of s.lands[i].sieges) if (f.p === p) { f.u.forEach((n, k) => a[k] += n); sides = Math.max(sides, f.sides.length); } const c = terms(s, p, sides, i); for (let k = 0; k < 400 && tot(a) >= .5 && tot(d) >= .5; k++) trade(c, a, d, .25); return { win: tot(d) < .5, left: Math.round(tot(a)), foe: Math.round(tot(d)) }; }
   const stat = (s, k, n = 1) => { s.stat[k] = (s.stat[k] || 0) + n; };
 
   /* ---------- things the player does ---------- */
-  function gather(s, t, quiet) { if (!t.b || !B[t.b].make || t.p < B[t.b].time || owner(s, t) !== 0) return 0; const n = yieldOf(s, t), k = B[t.b].make; t.p = 0; s.res[k] += n; stat(s, k, n); s.fx.push({ k: 'gain', x: t.x, y: t.y, g: k, n, quiet }); return n; }
+  function gather(s, t, quiet) { if (!t.b || !B[t.b].make || t.p < B[t.b].time || owner(s, t) !== 0) return 0; const k = B[t.b].make, full = yieldOf(s, t) + (s.carry[k] || 0), n = Math.floor(full + 1e-6); s.carry[k] = Math.max(0, full - n); t.p = 0; s.res[k] += n; stat(s, k, n); s.fx.push({ k: 'gain', x: t.x, y: t.y, g: k, n, quiet }); return n; }
   function build(s, t, b) { if (owner(s, t) !== 0 || t.b || t.g !== B[b].on || !can(s, cost(s, b))) return false; pay(s, cost(s, b)); Object.assign(t, { b, lv: 1, p: 0, u: 0 }); s.fx.push({ k: 'built', x: t.x, y: t.y }); return true; }
   function upgrade(s, t) { if (owner(s, t) !== 0 || !t.b || t.lv > 2 || !can(s, up(s, t.b, t.lv + 1))) return false; pay(s, up(s, t.b, t.lv + 1)); t.lv++; s.fx.push({ k: 'built', x: t.x, y: t.y }); return true; }
   function raze(s, t) { if (owner(s, t) !== 0 || !t.b) return false; t.b = null; t.lv = t.p = 0; return true; }
@@ -154,7 +202,7 @@ const K = (() => {
   function send(s, p, a, b, u) { const l = s.lands[a]; if (a === b || l.own !== p || tot(u) < 1 || u.some((n, i) => n > l.u[i] + .05)) return false; const lord = s.lands[b].own; if (p === 0 && lord > 0 && s.rivals[lord - 1].truce > 0) return false; const r = route(s, p, a, b); if (!r) return false; for (let k = 0; k < 4; k++) l.u[k] = Math.max(0, l.u[k] - u[k]); s.armies.push({ id: s.id++, p, u: [...u], r, leg: 0, t: 0 }); s.fx.push({ k: 'march', p, d: a }); return true; }
   function arrive(s, a) { const i = a.r[a.r.length - 1], l = s.lands[i]; if (l.own === a.p) { add(l.u, a.u); return; } if (l.own > 0 && a.p === 0 && s.rivals[l.own - 1].truce > 0 || l.own === 0 && a.p > 0 && s.rivals[a.p - 1].truce > 0) { back(s, l, { p: a.p, u: a.u, sides: [a.r[a.r.length - 2]] }); return; } const from = a.r[a.r.length - 2], f = l.sieges.find(f => f.p === a.p); if (f) { add(f.u, a.u); if (!f.sides.includes(from)) { f.sides.push(from); if (a.p === 0) { stat(s, 'flanks'); s.fx.push({ k: 'flank', d: i }); } } } else l.sieges.push({ p: a.p, u: a.u, sides: [from], n0: 0 }); if (l.own === 0) s.fx.push({ k: 'alarm', d: i, p: a.p }); }
   function capture(s, i, f) {
-    const l = s.lands[i], old = l.own, castle = l.castle, camp = l.camp; const glory = f.p === 0 && law(s, 'glory') ? (l.lost || 0) / 3 : 0; l.own = f.p; l.u = f.u.map(n => Math.round(n)); if (tot(l.u) < 1) l.u[strongest(f.u)] = 1; if (glory >= 1) l.u[0] += Math.floor(glory); l.lost = 0; l.rally = -1; l.wonder = 0; l.camp = false; l.sieges = l.sieges.filter(x => x !== f && x.p !== f.p); for (const t of s.tiles) if (t.d === i) t.p = 0;
+    const l = s.lands[i], old = l.own, castle = l.castle, camp = l.camp; const glory = f.p === 0 && law(s, 'glory') ? (l.lost || 0) / 3 : 0; l.own = f.p; l.u = f.u.map(n => Math.round(n)); if (tot(l.u) < 1) l.u[strongest(f.u)] = 1; if (glory >= 1) l.u[0] += Math.floor(glory); l.lost = 0; l.rally = -1; l.wonder = 0; l.camp = false; l.sieges = l.sieges.filter(x => x !== f && x.p !== f.p); for (const t of plotsOf(s, i)) t.p = 0;
     s.fx.push({ k: 'taken', d: i, p: f.p, old });
     if (f.p === 0) { stat(s, 'taken'); s.scrolls++; if (camp) { s.res.gold += 25; s.res.stone += 10; s.fx.push({ k: 'chest', d: i }); } }
     if (castle && old >= 0) { l.castle = false; if (f.p === 0) stat(s, 'castles'); if (old > 0) { s.rivals[old - 1].out = true; for (const j of mine(s, old)) { s.lands[j].own = -1; s.lands[j].wonder = 0; s.lands[j].u = s.lands[j].u.map(n => Math.floor(n / 2)); if (tot(s.lands[j].u) < 2) s.lands[j].u[0] += 2; } s.armies = s.armies.filter(a => a.p !== old); s.fx.push({ k: 'fallen', p: old }); } }
@@ -165,7 +213,6 @@ const K = (() => {
   /* ---------- the clock ---------- */
   function step(s, dt) {
     if (s.over) return; s.time += dt;
-    let kn = 0; const forge = edge(s, 0);
     for (const t of s.tiles) {
       const p = owner(s, t); if (!t.b || p !== 0) continue; const b = B[t.b], l = s.lands[t.d];
       if (b.make) { t.p = Math.min(b.time, t.p + dt); if ((l.lv > 1 || law(s, 'steward')) && t.p >= b.time) gather(s, t, true); }
@@ -189,14 +236,14 @@ const K = (() => {
     else if (m.length && (s.cartIn -= dt * (1 + .4 * (sum(m.map(t => t.lv)) - 1))) <= 0) { const t = pick(m), rate = { wheat: 1, wood: 1.1, stone: 1.6, gold: 1.4 }, give = pick(GOODS), want = pick(GOODS.filter(g => g !== give)), n = 6 + 2 * rnd(5); s.cart = { x: t.x, y: t.y, want, n, give, m: Math.round(n * rate[want] / rate[give] * (1.35 + .15 * t.lv)), left: 40 }; s.fx.push({ k: 'cart' }); }
     // marching
     for (const a of [...s.armies]) {
-      const A = s.lands[a.r[a.leg]], C = s.lands[a.r[a.leg + 1]]; a.t += dt * Math.min(...UNITS.map((U, k) => a.u[k] >= .5 ? U.speed : 9)) / gap(A, C);
+      const A = s.lands[a.r[a.leg]], C = s.lands[a.r[a.leg + 1]]; a.t += dt * Math.min(...UNITS.map((U, k) => a.u[k] >= .5 ? U.speed : 9)) * plus(s, a.p, 'feet') / gap(A, C);
       if (a.t >= 1) { a.leg++; a.t = 0; const l = s.lands[a.r[a.leg]]; if (a.leg === a.r.length - 1 || l.own !== a.p) { a.r.length = a.leg + 1; s.armies.splice(s.armies.indexOf(a), 1); arrive(s, a); } }
     }
     // battles: bigger armies wear the other side down faster
     s.lands.forEach((l, i) => {
       for (const f of [...l.sieges]) {
         if (!l.sieges.includes(f) || f.p === l.own) { l.sieges = l.sieges.filter(x => x !== f); if (f.p === l.own) add(l.u, f.u); continue; }
-        const was = tot(l.u); trade(s, f.u, f.p, f.sides.length, l.u, i, dt); l.lost = (l.lost || 0) + was - tot(l.u);
+        const was = tot(l.u); trade(terms(s, f.p, f.sides.length, i), f.u, l.u, dt); l.lost = (l.lost || 0) + was - tot(l.u);
         if (tot(f.u) < .5) { l.sieges = l.sieges.filter(x => x !== f); if (!l.sieges.length) l.lost = 0; l.u = l.u.map(n => Math.round(n)); if (tot(l.u) < 1) l.u[0] = 1; s.fx.push({ k: 'held', d: i, p: l.own, by: f.p }); if (f.p === 0 || l.own === 0) stat(s, 'battles'); } else if (tot(l.u) < .5) capture(s, i, f);
       }
     });
@@ -207,19 +254,20 @@ const K = (() => {
   const progress = (s, g) => g.b ? count(s, 0, g.b) : g.k === 'lands' ? mine(s, 0).length : s.stat[g.k] || 0;
 
   function rival(s, r, dt) {
-    const L = LEVEL[s.level], p = r.p, own = mine(s, p), T = s.tiles, M = TEMPER[r.temper], foe = i => s.lands[i].links.filter(j => s.lands[j].own !== p);
+    const L = LEVEL[s.level], p = r.p, rich = ['farm', 'wood', 'mine', 'gold'].reduce((a, k) => a + perk(s, p, k), 0), own = mine(s, p), T = s.tiles, M = TEMPER[r.temper], foe = i => s.lands[i].links.filter(j => s.lands[j].own !== p);
     if (r.truce > 0 && (r.truce -= dt) <= 0) { r.truce = 0; s.fx.push({ k: 'ended', p }); } r.angry = Math.max(0, r.angry - dt); r.focusFor = Math.max(0, r.focusFor - dt);
+    const sprawl = Math.min(1, (5 / Math.max(1, own.length)) ** .85), calm = L.calm * SIZES[s.size].pace ** .7; // big empires are slow to run
     for (const i of own) {
-      const l = s.lands[i], b = T.filter(t => t.d === i && t.b), bar = sum(b.filter(t => t.b === 'barracks').map(t => t.lv)); if (l.sieges.length) continue;
-      l.tr += dt * L.grow * (l.castle ? 2.2 : 1) * (.045 + .075 * bar + .008 * b.length);
-      if (l.tr >= 1) { l.tr = 0; if (tot(l.u) < (l.castle ? 60 : SEAT[l.lv].cap)) { let k; const near = foe(i).filter(j => s.lands[j].own >= 0); if (near.length && Math.random() < (r.temper === 'schemer' ? .65 : L.wit)) { const v = strongest(s.lands[pick(near)].u); k = UNITS.findIndex(U => U.beats === v); } if (k === undefined || k < 0) { const m = M.mix.map((w, k) => k === 3 && s.time < 200 ? 0 : w); let x = Math.random() * sum(m); k = 0; while ((x -= m[k]) > 0 && k < 3) k++; } l.u[k]++; } }
+      const l = s.lands[i], b = plotsOf(s, i).filter(t => t.b), bar = sum(b.filter(t => t.b === 'barracks').map(t => t.lv)); if (l.sieges.length) continue;
+      l.tr += dt * L.grow * (l.castle ? 1 : sprawl) * plus(s, p, 'drill') * (1 + rich * .035) * (l.castle ? 2.2 : 1) * (.045 + .075 * bar + .008 * b.length);
+      if (l.tr >= 1) { l.tr = 0; if (tot(l.u) < (l.castle ? 60 : SEAT[l.lv].cap)) { let k; const near = foe(i).filter(j => s.lands[j].own >= 0); if (near.length && Math.random() < (r.temper === 'schemer' ? .65 : L.wit)) { const v = strongest(s.lands[pick(near)].u); k = UNITS.findIndex(U => U.beats === v); } if (k === undefined || k < 0) { const m = M.mix.map((w, k) => k === 3 && s.time < 200 ? 0 : w + perk(s, p, ['knight', 'archer', 'rider', 'cat'][k]) * (k === 3 ? .5 : 1.5)); let x = Math.random() * sum(m); k = 0; while ((x -= m[k]) > 0 && k < 3) k++; } l.u[k]++; } }
     }
-    if ((r.build -= dt * L.grow * (r.temper === 'builder' ? 1.3 : 1)) <= 0) {
-      r.build = 13; const free = T.filter(t => owner(s, t) === p && !t.b && t.g !== 'seat' && t.g !== 'lawn'), raisable = own.filter(i => s.lands[i].lv < 3 && T.filter(t => t.d === i && t.b).length > 3 * s.lands[i].lv);
+    if ((r.build -= dt * L.grow * (1 + rich * .06) * (r.temper === 'builder' ? 1.3 : 1)) <= 0) {
+      r.build = 13; const free = T.filter(t => owner(s, t) === p && !t.b && t.g !== 'seat' && t.g !== 'lawn'), raisable = own.filter(i => s.lands[i].lv < 3 && plotsOf(s, i).filter(t => t.b).length > 3 * s.lands[i].lv);
       if (raisable.length && Math.random() < .3) s.lands[pick(raisable)].lv++;
       else if (free.length) { const t = pick(free), have = count(s, p, 'barracks'); t.b = t.g === 'forest' ? 'lumber' : t.g === 'rock' ? 'quarry' : (!have || have < own.length * 1.3 && Math.random() < .55) ? 'barracks' : pick(['farm', 'farm', 'cottage', 'cottage', 'market', 'tower', ...(r.temper === 'builder' ? ['tower', 'tower'] : [])]); t.lv = 1; t.p = 0; }
       else { const t = pick(T.filter(t => owner(s, t) === p && t.b && t.lv < 3)); if (t) t.lv++; }
-      if (s.time > { easy: 1500, normal: 660, hard: 540 }[s.level] && r.temper === 'builder' && !s.lands.some(l => l.wonder > 0)) { const i = own.find(i => s.lands[i].lv > 2); if (i !== undefined) { s.lands[i].wonder = WONDER.time * 1.3; s.lands[i].seen = true; s.fx.push({ k: 'wonder', d: i, p }); } }
+      if (s.time > { easy: 1500, normal: 660, hard: 540 }[s.level] * SIZES[s.size].pace && r.temper === 'builder' && !s.lands.some(l => l.wonder > 0)) { const i = own.find(i => s.lands[i].lv > 2); if (i !== undefined) { s.lands[i].wonder = WONDER.time * 1.3; s.lands[i].seen = true; s.fx.push({ k: 'wonder', d: i, p }); } }
     }
     if ((r.think -= dt) > 0) return; r.think = 3.5 + Math.random() * 2;
     const guard = Math.min(L.guard, 11 + s.time * L.guard / 500);
@@ -234,18 +282,22 @@ const K = (() => {
       if (!front.length) { if (n > 4) { const to = own.filter(j => foe(j).length).sort((a, b) => tot(s.lands[a].u) - tot(s.lands[b].u))[0]; if (to !== undefined) send(s, p, i, to, part(2)); } continue; }
       const danger = Math.max(0, ...front.map(j => s.lands[j].own >= 0 ? tot(s.lands[j].u) : 0)), u = part(Math.ceil(l.castle ? guard + danger * .3 : 1 + danger * .15)); if (tot(u) < 2) continue;
       for (const j of front) {
-        const e = s.lands[j], prize = e.wonder > 0; if (e.own === 0 && (r.truce > 0 || s.time < L.calm && !prize)) continue; if (s.armies.some(a => a.p === p && a.r[a.r.length - 1] === j) && !prize) continue;
+        const e = s.lands[j], prize = e.wonder > 0; if (e.own === 0 && (r.truce > 0 || s.time < calm && !prize)) continue; if (s.armies.some(a => a.p === p && a.r[a.r.length - 1] === j) && !prize) continue;
         const cold = { ...forecast(s, p, u.map(k => k / (prize ? 1 : nerve)), j) }; if (!cold.win) continue;
         const v = 10 + cold.left + (e.castle ? 12 : 0) + (e.own < 0 ? 5 : 0) + (e.trait ? 2 : 0) + (prize ? 40 : 0) + (r.focusFor > 0 && e.own === r.focus ? 30 : 0) + (r.angry > 0 && e.own === 0 ? 10 : 0); if (!best || v > best.v) best = { v, i, j, u };
       }
     }
     if (best) { send(s, p, best.i, best.j, best.u); if (s.level !== 'easy') for (const i of s.lands[best.j].links) if (i !== best.i && s.lands[i].own === p && !s.lands[i].sieges.length && !s.lands[i].castle && tot(s.lands[i].u) > 6) { send(s, p, i, best.j, s.lands[i].u.map(k => Math.floor(k * .6))); break; } }
   }
-  function modernise(s) { // saves from before soldiers had types
-    if (s.v === 2) return s; const kinds = mix(Object.keys(TEMPER)); Object.assign(s, { v: 2, laws: {}, scrolls: 1, scrollIn: 75, eatIn: 10, hungry: false, heartIn: 60, why: '', goal: Math.min(s.goal, 6) });
-    for (const l of s.lands) { Object.assign(l, { u: [Math.round(l.n || 0), 0, 0, 0], trait: null, rally: -1, rallyIn: 0, wonder: 0 }); l.sieges = l.sieges.map(f => ({ p: f.p, u: [f.n, 0, 0, 0], sides: [l.links[0]] })); }
-    for (const a of s.armies) a.u = [a.n, 0, 0, 0]; s.rivals.forEach((r, k) => Object.assign(r, { temper: kinds[k], truce: 0, angry: 0, focus: -1, focusFor: 0 })); return s;
+  function modernise(s) { // older saves: first soldiers without types, then kingdoms without strengths or map sizes
+    if (s.v === 1) {
+      const kinds = mix(Object.keys(TEMPER)); Object.assign(s, { laws: {}, scrolls: 1, scrollIn: 75, eatIn: 10, hungry: false, heartIn: 60, why: '', goal: Math.min(s.goal, 6) });
+      for (const l of s.lands) { Object.assign(l, { u: [Math.round(l.n || 0), 0, 0, 0], trait: null, rally: -1, rallyIn: 0, wonder: 0 }); l.sieges = l.sieges.map(f => ({ p: f.p, u: [f.n, 0, 0, 0], sides: [l.links[0]] })); }
+      for (const a of s.armies) a.u = [a.n, 0, 0, 0]; s.rivals.forEach((r, k) => Object.assign(r, { temper: kinds[k], truce: 0, angry: 0, focus: -1, focusFor: 0 }));
+    }
+    if (s.v < 3) { Object.assign(s, { v: 3, n: 19, size: 'small', points: 0, perks: {}, carry: {} }); for (const r of s.rivals) Object.assign(r, { style: null, perks: {} }); s.lands.forEach(l => { l.name ||= 'Farhaven'; }); }
+    return s;
   }
-  return { N, GOODS, REALMS, B, SEAT, LEVEL, GOALS, UNITS, TRAITS, LAWS, TEMPER, WONDER, newGame, modernise, tile, mine, owner, count, can, tot, strongest, law, price, cost, up, seatCost, unitCost, helpers, yieldOf, trainTime, eats, wall, edge, flank, forecast, gather, build, upgrade, raze, raise, deal, drillAs, nextLaw, pass, truceCost, truce, betray, incite, wonderOf, wonder, pickOut, retreat, route, send, step, progress, gap };
+  return { SIZES, PERKS, STYLES, spent, styled, perk, GOODS, REALMS, B, SEAT, LEVEL, GOALS, UNITS, TRAITS, LAWS, TEMPER, WONDER, newGame, modernise, tile, mine, owner, count, can, tot, strongest, law, price, cost, up, seatCost, unitCost, helpers, yieldOf, trainTime, eats, wall, edge, flank, forecast, gather, build, upgrade, raze, raise, deal, drillAs, nextLaw, pass, truceCost, truce, betray, incite, wonderOf, wonder, pickOut, retreat, route, send, step, progress, gap };
 })();
 if (typeof module !== 'undefined') module.exports = K;
