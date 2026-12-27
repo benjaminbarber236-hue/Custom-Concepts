@@ -4,7 +4,7 @@ html,body{height:100%}
 body{margin:0;background:var(--sea);color:var(--ink);font:700 16px/1.25 "Baloo 2",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
 h1,h2,p{margin:0}h1,h2{font-family:"Titan One","Baloo 2",sans-serif;font-weight:400;line-height:1.1}h2{font-size:21px}
 #world{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
-#hud{position:fixed;inset:0;pointer-events:none}#hud button,#sheet{pointer-events:auto}
+#hud{position:fixed;inset:0;pointer-events:none}#hud button,#sheet,#bar{pointer-events:auto}
 button{font:800 16px/1.15 "Baloo 2",system-ui,sans-serif;color:var(--ink);background:#e8eefc;border:0;border-radius:14px;min-height:46px;padding:8px 14px;cursor:pointer;box-shadow:0 4px 0 #b9c6e6;touch-action:manipulation}
 button:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 #b9c6e6}button:disabled{opacity:.5;cursor:default}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px var(--ink)}
@@ -19,7 +19,7 @@ button.go{background:var(--gold);box-shadow:0 4px 0 #d08d00}button.red{backgroun
 #goal{background:var(--ink);color:#fff;border-radius:16px;padding:8px 14px;font-size:15px}
 #goal b{color:var(--gold);white-space:nowrap}#goal u{display:block;height:7px;border-radius:5px;background:#46568c;margin-top:5px;overflow:hidden;text-decoration:none}#goal u i{display:block;height:100%;background:var(--gold)}#goal .ic{width:18px;height:18px;vertical-align:-4px}
 #side{position:absolute;right:10px;top:76px;display:grid;gap:8px}#side button{width:46px;padding:0;background:#fff;font-size:19px}#side svg{width:22px;height:22px;vertical-align:middle;fill:var(--ink)}
-#mini{position:absolute;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));width:132px;height:84px;background:rgba(39,195,234,.85);border:3px solid #fff;border-radius:12px;pointer-events:auto;touch-action:none;box-sizing:content-box;box-shadow:0 3px 0 rgba(34,48,92,.25)}
+#mini{position:absolute;left:10px;bottom:calc(158px + env(safe-area-inset-bottom));width:132px;height:84px;background:rgba(39,195,234,.85);border:3px solid #fff;border-radius:12px;pointer-events:auto;touch-action:none;box-sizing:content-box;box-shadow:0 3px 0 rgba(34,48,92,.25)}
 #toast{position:absolute;left:50%;top:38%;transform:translate(-50%,-10px);font:400 25px/1.1 "Titan One","Baloo 2",sans-serif;color:#fff;text-align:center;-webkit-text-stroke:6px var(--ink);paint-order:stroke fill;opacity:0;transition:.25s;width:calc(100% - 40px)}#toast.on{opacity:1;transform:translate(-50%,0)}
 #sheet{position:absolute;left:10px;right:10px;bottom:10px;max-width:520px;max-height:46%;overflow-y:auto;margin:auto;background:#fff;border-radius:22px;padding:14px 16px 16px;box-shadow:0 5px 0 rgba(34,48,92,.3);display:grid;gap:10px}
 #sheet header{display:flex;gap:10px;align-items:start}#sheet header div{flex:1}#sheet header button{min-height:44px;width:44px;padding:0;flex:none}
@@ -59,3 +59,17 @@ h3{font:400 18px/1.1 "Titan One","Baloo 2",sans-serif;margin:0}
 .laws{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.laws button,.laws div{border-radius:14px;padding:9px 11px;text-align:left;display:grid;gap:3px;align-content:start;background:#e8eefc;line-height:1.15}.laws button.go{background:var(--gold)}.laws .done{background:#bdf0c6}.laws small{font-size:14px;font-weight:600}.laws>div:not(.done){opacity:.6}
 #sheet .seg{margin-top:0}
 #res small{font-size:14px;color:#1b7a3a;margin-left:2px}
+#sheet{max-height:62%}
+#bar{position:absolute;left:10px;right:10px;bottom:10px;max-width:520px;margin:auto;background:#fff;border-radius:22px;padding:10px 12px 14px;box-shadow:0 5px 0 rgba(34,48,92,.3);display:grid;gap:9px}
+.chips{display:flex;gap:7px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}.chips>*{flex:none}.chips span{font-weight:600;color:#4b587f;padding:9px 4px}.chips button{font-size:14px;min-height:44px;padding:5px 11px 5px 7px;white-space:nowrap}.chips .ic{width:20px;height:20px;vertical-align:-5px;margin-right:4px}.chips b{color:#c5141f;margin-left:4px}
+.deck{display:flex;align-items:center;gap:12px}.deck>div{flex:1}.deck small{display:block;font-size:14px;font-weight:700}#bar .big{font:400 27px/1 "Titan One",sans-serif;min-height:64px;padding:8px 24px;border-radius:18px}#bar .big small{font:700 14px/1 "Baloo 2",sans-serif;margin-top:4px}
+.hand{display:flex;gap:3px;flex-wrap:wrap}.hand i{width:29px;height:35px;border-radius:7px;background:#e8eefc;box-shadow:inset 0 0 0 2px #b9c6e6;display:grid;place-items:center}.hand .ic{width:22px;height:22px}.hand .gone{opacity:.28}
+#skip{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);background:#fff}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:7px}.cards button{padding:7px 3px;display:grid;justify-items:center;gap:1px;font-size:14px}.cards small{font-size:13px;font-weight:600;line-height:1.1}.cards .ic{width:30px;height:30px}.cards button[aria-pressed=true]{background:var(--gold);box-shadow:0 4px 0 #d08d00}
+.amount{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.amount>b{font:400 25px/1 "Titan One",sans-serif;min-width:38px;text-align:center}.amount button{min-width:48px}.amount>span:first-child{flex:1}
+.odds,.news{display:grid;gap:5px}.odds>div,.news>div{display:flex;align-items:center;gap:9px;background:#eef2fd;border-radius:12px;padding:7px 11px;font-size:15px;font-weight:600}.odds span:nth-child(2){flex:1}.odds .off{opacity:.45}.yes{color:#1b7a3a}.no{color:#c5141f}.maybe{color:#9a5b00}.news .good{background:#d3f5d9}.news .bad{background:#ffdfe1}.news b{font-weight:800}
+.trait .ic{width:21px;height:21px}
+.path{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.path>*{border-radius:14px;padding:9px;text-align:left;display:grid;gap:3px;align-content:start;background:#e8eefc;color:var(--ink);font-size:15px;line-height:1.15}.path div:not(.on):not(.done){opacity:.65}.path .done{background:#bdf0c6}.path button.go{background:var(--gold)}.path small{font-size:14px;font-weight:600}
+.kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px}.shape .kinds button{display:grid;justify-items:start;text-align:left;gap:3px;padding:10px 12px;align-content:start;flex:none;opacity:1;background:#fff}.shape .kinds button[aria-pressed=true]{background:var(--gold);box-shadow:0 4px 0 #d08d00}.kinds small{font-size:14px;font-weight:600}
+.points{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+#bar,#sheet{border:3px solid #9fb4e6}

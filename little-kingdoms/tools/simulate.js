@@ -1,37 +1,26 @@
-// Fast-forward matches with a stand-in for the person, to check pace, difficulty, and that thinking pays.
-// node little-kingdoms/tools/simulate.js [games] [smart|brute] [rivals] [level] [size] [style] [points]
-const K = require('../js/rules.js'), N = +process.argv[2] || 20, SMART = process.argv[3] !== 'brute', PACE = 3, SIZE = process.argv[6] || 'small', STYLE = process.argv[7] || 'balanced', POINTS = +(process.argv[8] || 15);
-const names = ['knight', 'archer', 'rider'];
-function person(s) {
-  const T = s.tiles.filter(t => K.owner(s, t) === 0), own = K.mine(s, 0), L = s.lands, c = b => K.count(s, 0, b), inc = K.income(s), power = u => 1 + .12 * K.perk(s, 0, names[u]);
-  const foes = [...new Set(own.flatMap(i => L[i].links))].filter(j => L[j].own > 0).sort((a, b) => K.tot(L[b].u) - K.tot(L[a].u)), best3 = f => [0, 1, 2].reduce((a, u) => f(u) > f(a) ? u : a, 0), open = i => L[i].links.some(j => L[j].own !== 0);
-  if (SMART) {
-    for (const k of ['golden', 'mason', 'drill']) if (!s.laws[k]) { K.pass(s, k); break; }
-    T.filter(t => t.b === 'barracks').forEach((t, k) => K.drillAs(s, t, k === 1 && foes.some(j => K.wall(s, j) > 2) && own.reduce((n, i) => n + L[i].u[3], 0) < own.reduce((n, i) => n + K.tot(L[i].u), 0) * .12 ? 3 : foes.length ? best3(u => power(u) * (1 + 2 * foes.slice(0, 3).reduce((n, j) => n + L[j].u[K.UNITS[u].beats], 0) / Math.max(1, foes.slice(0, 3).reduce((n, j) => n + K.tot(L[j].u), 0)))) : best3(u => power(u) + (u === k % 2 ? .1 : 0))));
-    const alive = s.rivals.filter(r => !r.out); if (alive.length > 1 && s.time > 150 && !alive.some(r => r.truce > 0)) K.truce(s, alive.reduce((a, r) => K.mine(s, r.p).length > K.mine(s, a.p).length ? r : a).p);
-    // answer a warned attack: bring help from next door
-    for (const r of s.rivals) if (r.plan && L[r.plan.j].own === 0) { const j = r.plan.j, h = L[j].links.filter(i => L[i].own === 0 && K.tot(L[i].u) > 4).sort((a, b) => K.tot(L[b].u) - K.tot(L[a].u))[0]; if (h !== undefined && !s.armies.some(a => !a.p && a.r[a.r.length - 1] === j)) return K.send(s, 0, h, j, K.pickOut(L[h], .6)); }
-  }
-  // fill the few spots each land has
-  const spots = T.filter(t => !t.b && t.g !== 'seat' && t.g !== 'lawn' && K.used(s, t.d) < K.room(s, t.d)), need = inc.wood < 18 + own.length * 7 ? 'lumber' : c('barracks') < 1 ? 'barracks' : inc.gold < 10 + own.length * 4 ? 'quarry' : inc.wheat < c('barracks') * 20 ? 'farm' : 'barracks';
-  for (const b of [need, 'barracks', 'farm', 'lumber', 'quarry']) { const at = spots.filter(t => t.g === K.B[b].on).sort((a, z) => SMART ? (L[z.d].trait === K.B[b].make) - (L[a.d].trait === K.B[b].make) : 0)[0]; if (at) { if (K.build(s, at, b)) return; break; } }
-  if (!spots.length || s.res.wood > 90) for (const i of own) if (L[i].lv < 3 && K.raise(s, i)) return;
-  const out = i => K.pickOut(L[i], SMART && L[i].links.some(j => L[j].own > 0 && !(s.rivals[L[j].own - 1].truce > 0) && K.tot(L[j].u) > K.tot(L[i].u) * .4) ? .65 : 1);
-  let best = null; for (const j of new Set(own.flatMap(i => L[i].links))) {
-    const e = L[j]; if (e.own === 0 || e.own > 0 && s.rivals[e.own - 1].truce > 0 || s.armies.some(a => !a.p && a.r[a.r.length - 1] === j)) continue;
-    const near = e.links.filter(i => L[i].own === 0 && !L[i].sieges.length && K.tot(L[i].u) > 2).sort((a, b) => K.tot(L[b].u) - K.tot(L[a].u));
-    for (let k = 1; k <= (SMART ? Math.min(3, near.length) : Math.min(1, near.length)); k++) { const from = near.slice(0, k), u = from.reduce((a, i) => a.map((n, q) => n + out(i)[q]), [0, 0, 0, 0]), n = K.tot(u), f = K.forecast(s, 0, u, j, k), ok = SMART ? f.win && f.left > n * .4 : n > K.tot(e.u) * 1.6 + 1, v = (SMART ? f.left + (e.castle ? 20 : 0) + (e.trait ? 2 : 0) : n - K.tot(e.u)) - k * 2; if (ok && (!best || v > best.v)) best = { v, j, from }; if (ok) break; }
-  }
-  if (best) { for (const i of best.from) K.send(s, 0, i, best.j, out(i)); return; }
-  for (const i of own) if (!open(i) && K.tot(L[i].u) > 3) { const to = own.find(open); if (to !== undefined) return K.send(s, 0, i, to, K.pickOut(L[i])); }
+// Plays whole matches with a stand-in for the person, to check difficulty and that thinking pays.
+// node little-kingdoms/tools/simulate.js [games] [smart|rush|blind|stubborn] [rivals] [level] [size] [kingdom] [points]
+const K = require('../js/rules.js'), A = process.argv, N = +A[2] || 20, WHO = A[3] || 'smart', POINTS = +(A[8] || 15), sum = a => a.reduce((x, y) => x + y, 0);
+const BRAIN = { noise: .1, wit: 1 };
+function smart(s) { // plans like a careful person: scout the main target, then plan again with what was learned
+  K.think(s, 0, BRAIN); const go = s.plans[0].orders.filter(o => o.k === 'go' && s.lands[o.to].own > 0).sort((a, b) => b.n - a.n)[0]; const threat = K.mine(s, 0).flatMap(i => K.reachers(s, 0, i)).sort((a, b) => K.guess(s, 0, b) - K.guess(s, 0, a))[0]; if (!go && threat === undefined) return; const j = go ? go.to : threat;
+  s.plans[0] = { orders: [], recruits: s.plans[0].recruits }; const got = s.plans[0].recruits; K.add(s, 0, { k: 'scout', at: j }); const x = K.secrets(s, j), have = K.cards(s, 0), home = x.n - sum(x.goes.map(o => o.n)) + x.more;
+  const from = K.mine(s, 0).filter(i => K.reach(s, 0, i).includes(j)).sort((a, b) => K.ready(s, 0, b) - K.ready(s, 0, a)); let done = false;
+  for (const i of from.slice(0, 1)) for (const c of [-1, 0, 1, 2, 3]) { if (done || c >= 0 && have[c] < 1) continue; const n = K.ready(s, 0, i) - (s.lands[i].castle ? 5 : 1); if (n > 0 && (home < .5 || K.fight(s, j, 0, n, c, x.guard ? x.guard.card : -1, 1, home).win)) { K.add(s, 0, { k: 'go', from: i, to: j, n, card: c }); done = true; } }
+  for (const o of x.goes) if (s.lands[o.to].own === 0) { const m = K.ready(s, 0, o.to) + (got[o.to] || 0), h = K.cards(s, 0), at = s.lands[j].own, c = [-1, 0, 1, 2, 3].find(c => (c < 0 || h[c] > 0) && !K.fight(s, o.to, at, o.n, o.card, c, 1, m).win); if (c >= 0) K.add(s, 0, { k: 'guard', at: o.to, card: c }); }
+  const keep = s.plans[0].orders; K.think(s, 0, BRAIN); const rest = s.plans[0]; s.plans[0] = { orders: keep, recruits: got }; for (const o of rest.orders) if (!(o.k === 'go' && o.to === j)) K.add(s, 0, o);
 }
-for (const rivals of process.argv[4] ? [+process.argv[4]] : [1, 2, 3]) for (const level of process.argv[5] ? [process.argv[5]] : ['easy', 'normal', 'hard']) {
-  let won = 0, lost = 0; const mins = [];
-  for (let g = 0; g < N; g++) {
-    const s = K.newGame({ rivals, level, size: SIZE, points: POINTS, perks: K.styled(STYLE, POINTS) }); let next = 0;
-    while (!s.over && s.time < 3000) { K.step(s, .1); s.fx.length = 0; if (s.time > next) { person(s); next += PACE; }
-      for (const l of s.lands) if (l.u.some(n => !(n >= 0))) throw Error('bad land ' + JSON.stringify(l)); for (const k in s.res) if (!(s.res[k] >= 0)) throw Error('bad ' + k + s.res[k]); }
-    if (s.over === 'won') won++; else if (s.over) lost++; mins.push(s.time / 60);
-  }
-  mins.sort((a, b) => a - b); console.log(SMART ? 'smart' : 'brute', SIZE, STYLE, rivals, level.padEnd(6), `won ${won} lost ${lost} undecided ${N - won - lost}`, 'minutes', mins[0].toFixed(1), mins[N >> 1].toFixed(1), mins[N - 1].toFixed(1));
+function rush(s) { // never scouts, never guards, always throws the biggest army at whatever looks smaller, with any card
+  const at = K.mine(s, 0).find(i => K.canRecruit(s, 0, i)); K.learn(s, 0); if (at !== undefined) K.recruit(s, 0, at, 999);
+  for (let k = 0; k < 6 && K.left(s, 0) > 0; k++) { let b = null; for (const i of K.mine(s, 0)) for (const j of K.reach(s, 0, i)) { const n = K.ready(s, 0, i) - 1, e = s.lands[j]; if (e.own === 0 || n < 1 || s.plans[0].orders.some(o => o.to === j)) continue; const v = n - K.guess(s, 0, j) * 1.15; if (v > 0 && (!b || v + (e.castle ? 20 : 0) > b.v)) b = { v: v + (e.castle ? 20 : 0), i, j, n }; } const h = K.cards(s, 0), c = [0, 1, 2, 3].filter(c => h[c] > 0); if (!c.length) { K.add(s, 0, { k: 'rally' }); } if (!b) break; K.add(s, 0, { k: 'go', from: b.i, to: b.j, n: b.n, card: c.length ? c[Math.floor(Math.random() * c.length)] : -1 }); }
+  for (const i of K.mine(s, 0)) if (!s.lands[i].links.some(j => s.lands[j].own !== 0) && K.ready(s, 0, i) > 2) { const to = K.linked(s, 0, i).find(j => s.lands[j].links.some(x => s.lands[x].own !== 0)); if (to !== undefined) K.add(s, 0, { k: 'go', from: i, to, n: K.ready(s, 0, i), card: -1 }); }
+}
+const blind = s => K.think(s, 0, BRAIN); // the same planner, but never scouts
+function stubborn(s) { K.think(s, 0, BRAIN); const O = s.plans[0].orders; s.plans[0].orders = []; for (const o of O) { if (o.card >= 0) { const h = K.cards(s, 0); o.card = [0, 1, 2, 3].find(c => h[c] > 0) ?? -1; } if (o.k !== 'guard' || o.card >= 0) K.add(s, 0, o); } } // always leads with the first card it has
+const PLAY = { smart, rush, blind, stubborn };
+for (const rivals of A[4] ? [+A[4]] : [1, 2, 3]) for (const level of A[5] && A[5] !== 'all' ? [A[5]] : ['easy', 'normal', 'hard']) {
+  let won = 0, lost = 0; const len = []; for (let g = 0; g < N; g++) { const kind = A[7] && A[7] !== 'any' ? A[7] : Object.keys(K.KINDS)[g % 6], s = K.newGame({ rivals, level, size: A[6] || 'small', kind, points: POINTS });
+    while (!s.over && s.round < 120) { PLAY[WHO](s); K.resolve(s); for (const l of s.lands) if (!(l.n >= 1)) throw Error('bad land ' + JSON.stringify(l)); for (const k of s.kings) if (!(k.gold >= 0) || k.hand.some(n => !(n >= 0))) throw Error('bad king ' + JSON.stringify(k)); }
+    if (s.over === 'won') won++; else if (s.over) lost++; len.push(s.round); }
+  len.sort((a, b) => a - b); console.log(WHO, A[6] || 'small', A[7] || 'any', rivals, level.padEnd(6), `won ${won} lost ${lost} undecided ${N - won - lost}`, 'rounds', len[0], len[N >> 1], len[N - 1]);
 }

@@ -1,18 +1,28 @@
 # Little Kingdoms
 
-A real-time strategy game on a bright cartoon island, made of a few choices that matter. One player against one to five computer kingdoms, on four map sizes. Win by capturing every rival castle, or by ruling two thirds of the lands for a minute.
+A strategy game about out-guessing rivals on a bright cartoon island. Open `index.html` in a browser. There is no build step.
 
-- Wheat, wood and gold gather themselves. A land under attack makes nothing.
-- A village has room for 3 buildings, a town 5, a city 7, so each land needs a purpose.
-- Knights beat riders, riders beat archers, archers beat knights, and catapults break walls. Extra sides make an attack stronger.
-- Three laws at most in a match, out of six.
-- Rivals show an arrow before they strike. If you reinforce in time they back down.
+## A round
 
-Before a match everyone gets 10, 15 or 20 battle points to spend on stronger soldiers, richer resources or a better starting layout. `PERKS` lists what points buy and `STYLES` the ready-made kingdoms, which rivals also choose from. `SIZES` holds the maps.
+1. **Plan in secret.** You get 3 orders (more as you grow) and no time limit: attack, guard, scout, raise a decoy, or take your cards back. Recruiting only costs gold. Gold arrives by itself.
+2. **Go.** Every kingdom's orders happen at the same time. Then the next round starts.
 
-| File | What's in it |
-|---|---|
-| `js/rules.js` | The living world and the rival kingdoms. Costs, timers, goals and difficulty are tables at the top. |
-| `js/art.js` | Every sprite, drawn as SVG and rasterised once. |
-| `js/app.js` | The canvas, touch controls, panels, sound and saving. |
-| `tools/simulate.js` | Plays fast-forward matches to check pace and difficulty: `node tools/simulate.js 20 smart 2 hard` (or `brute`, a player who only sends the bigger army). Add a map size, a style and points to compare kingdoms: `20 smart 2 normal small archers 15`. |
+You win by taking every rival castle, or by ruling two thirds of the lands for 3 rounds. If your castle falls, you lose.
+
+## Out-guessing
+
+- An attack or a guard can be led by a card. Knights beat riders, riders beat archers, archers beat knights. Beating their card doubles your strength.
+- Everyone has two of each card. Used cards are public, and come back when all are gone or when you spend an order. A guard nobody attacks keeps its card.
+- You only see roughly how big a rival army looks. A scout shows the real army and its secret orders. A decoy makes a land look stronger.
+- Rivals plan before you do, using only what they could see. They remember which cards you favor.
+
+## Kingdoms
+
+Six kingdoms, each with its own power and three upgrades: Shadow Foxes, Stone Bears, Storm Riders, Golden Guild, Thistle Folk and Moon Owls. Battle points (10, 15 or 20) buy starting strengths. Rivals get the same number.
+
+## Files
+
+- `js/rules.js`: all the rules and the rivals' thinking. No page code, so it runs in Node.
+- `js/art.js`: the drawings. `js/app.js`: the page. `css/styles.css`: the look.
+- `tools/simulate.js`: plays whole matches to check difficulty.
+  `node tools/simulate.js [games] [smart|blind|stubborn|rush] [rivals] [level] [size] [kingdom] [points]`
