@@ -69,6 +69,8 @@ And **Hearthlands**, a strategy game mixing Polytopia, Catan, Risk and Hay Day, 
 
 And **River Caravans**, an original strategy game about a wandering clan in a flooding valley, at **https://benjaminbarber236-hue.github.io/Custom-Concepts/river-caravans/**. See `river-caravans/README.md`.
 
+And **Little Kingdoms**, a real-time cartoon strategy game, at **https://benjaminbarber236-hue.github.io/Custom-Concepts/little-kingdoms/**. See `little-kingdoms/README.md`.
+
 ### On a computer
 Open `index.html` directly in a browser, or run `python3 -m http.server` in this folder and go to http://localhost:8000.
 

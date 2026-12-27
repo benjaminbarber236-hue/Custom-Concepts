@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Little Kingdoms</title>
+<meta name="claude:search" content="Little Kingdoms is a real-time strategy game on a bright cartoon island. Swipe to gather crops, wood, stone and gold, place farms, cottages and barracks, trade with carts, and drag from your castle to send knights to capture villages and rival castles. One player against one to three computer kingdoms, in matches of a few minutes. Chunky isometric look, like a casual kingdom builder crossed with a conquest game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Titan+One&display=swap">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<canvas id="world" role="img" aria-label="The island, with your kingdom in blue"></canvas>
+<div id="hud">
+  <div id="res" aria-label="Your supplies"></div>
+  <div id="lands" aria-label="Lands ruled"></div>
+  <div id="goal"></div>
+  <div id="side"><button data-a="pause" id="bp" aria-label="Pause"></button><button data-a="speed" id="bs" aria-label="Game speed">1×</button><button data-a="mute" id="bm" aria-label="Sound"></button><button data-a="zoom:1.25" aria-label="Zoom in">+</button><button data-a="zoom:.8" aria-label="Zoom out">−</button></div>
+  <div id="toast" role="status"></div>
+  <section id="sheet" hidden></section>
+</div>
+<div id="cover" hidden></div>
+<script src="js/rules.js"></script>
+<script src="js/art.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

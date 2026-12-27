@@ -1,0 +1,36 @@
+:root{color-scheme:light;--blue:#2f6bff;--ink:#22305c;--gold:#ffc928;--sea:#27c3ea}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--sea);color:var(--ink);font:700 16px/1.25 "Baloo 2",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+h1,h2,p{margin:0}h1,h2{font-family:"Titan One","Baloo 2",sans-serif;font-weight:400;line-height:1.1}h2{font-size:21px}
+#world{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none}#hud button,#sheet{pointer-events:auto}
+button{font:800 16px/1.15 "Baloo 2",system-ui,sans-serif;color:var(--ink);background:#e8eefc;border:0;border-radius:14px;min-height:46px;padding:8px 14px;cursor:pointer;box-shadow:0 4px 0 #b9c6e6;touch-action:manipulation}
+button:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 #b9c6e6}button:disabled{opacity:.5;cursor:default}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px var(--ink)}
+button.go{background:var(--gold);box-shadow:0 4px 0 #d08d00}button.red{background:#f0323c;color:#fff;box-shadow:0 4px 0 #a5141d}
+.ic{width:24px;height:24px;vertical-align:-6px;flex:none}
+#res{position:absolute;left:10px;right:10px;top:10px;display:flex;justify-content:center;gap:6px}
+#res div{background:#fff;border-radius:99px;padding:4px 12px 4px 6px;font-size:18px;box-shadow:0 3px 0 rgba(34,48,92,.25);display:flex;align-items:center;gap:4px;font-weight:800}
+#res .pop{animation:pop .25s}@keyframes pop{50%{transform:scale(1.15)}}
+#lands{position:absolute;left:10px;right:10px;top:52px;height:14px;display:flex;border-radius:9px;overflow:hidden;max-width:420px;margin:auto;border:3px solid #fff;background:#fff}
+#lands i{transition:flex .4s}
+#goal{position:absolute;left:10px;top:76px;max-width:min(330px,calc(100% - 76px));background:var(--ink);color:#fff;border-radius:16px;padding:8px 14px;font-size:15px}
+#goal b{color:var(--gold);white-space:nowrap}#goal u{display:block;height:7px;border-radius:5px;background:#46568c;margin-top:5px;overflow:hidden;text-decoration:none}#goal u i{display:block;height:100%;background:var(--gold)}#goal .ic{width:18px;height:18px;vertical-align:-4px}
+#side{position:absolute;right:10px;top:76px;display:grid;gap:8px}#side button{width:46px;padding:0;background:#fff;font-size:19px}#side svg{width:22px;height:22px;vertical-align:middle;fill:var(--ink)}
+#toast{position:absolute;left:50%;top:38%;transform:translate(-50%,-10px);font:400 25px/1.1 "Titan One","Baloo 2",sans-serif;color:#fff;text-align:center;-webkit-text-stroke:6px var(--ink);paint-order:stroke fill;opacity:0;transition:.25s;width:calc(100% - 40px)}#toast.on{opacity:1;transform:translate(-50%,0)}
+#sheet{position:absolute;left:10px;right:10px;bottom:10px;max-width:520px;max-height:46%;overflow-y:auto;margin:auto;background:#fff;border-radius:22px;padding:14px 16px 16px;box-shadow:0 5px 0 rgba(34,48,92,.3);display:grid;gap:10px}
+#sheet header{display:flex;gap:10px;align-items:start}#sheet header div{flex:1}#sheet header button{min-height:44px;width:44px;padding:0;flex:none}
+#sheet p{font-size:15px;font-weight:600}
+.shop{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:9px}.shop button{padding:4px 6px 8px;font-size:15px;display:grid;justify-items:center;gap:2px;align-content:start}.shop canvas{width:64px;height:56px}
+.cost{white-space:nowrap;font-size:15px}.cost.no{color:#c5141f}.cost .ic{width:17px;height:17px;vertical-align:-4px}
+.row{display:flex;gap:9px;flex-wrap:wrap}.row button{flex:1 1 120px}
+#cover{position:fixed;inset:0;overflow-y:auto;display:grid;align-content:end;background:linear-gradient(transparent 12%,rgba(27,63,174,.75) 34%,#1b3fae 62%)}
+#cover .box{padding:18px max(18px,calc(50% - 300px)) 26px;color:#fff;display:grid;gap:14px}
+#cover h1{font-size:clamp(42px,11vw,72px);color:#fff;-webkit-text-stroke:12px var(--ink);paint-order:stroke fill;text-align:center}
+#cover p{font-size:18px;text-align:center}.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.seg{display:flex;gap:8px;margin-top:4px}.seg button{flex:1}.seg button[aria-pressed=true]{background:var(--gold);box-shadow:0 4px 0 #d08d00}
+#cover .big{font:400 25px/1 "Titan One",sans-serif;min-height:64px;border-radius:20px}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.how div{background:#fff;color:var(--ink);border-radius:16px;padding:10px 14px;font-weight:600;font-size:15px}.how b{font-weight:800;font-size:17px;display:block}
+@media(max-width:400px){#res{gap:4px}#res div{font-size:16px;padding:3px 9px 3px 4px}}
+@media(prefers-reduced-motion:reduce){#res .pop{animation:none}#toast{transition:none}}
+.shop small{font-weight:600;font-size:14px;line-height:1}
