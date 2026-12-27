@@ -13,9 +13,9 @@ const K = (() => {
   // reach: how many steps before the armies meet a soldier can already hit. up: what battle points can improve
   const UNITS = [
     { id: 'k', name: 'Knights', one: 'knight', pow: 1, hp: 1.3, reach: 0, cost: 3, good: [2], d: 'Tough. They stop riders.', up: ['Shields', n => `Arrows and rocks hurt them ${n * 25}% less`] },
-    { id: 'a', name: 'Archers', one: 'archer', pow: .85, hp: .8, reach: 2, cost: 3, good: [0], d: 'They shoot first and wear down knights.', up: ['Range', n => `They shoot ${n} step${n > 1 ? 's' : ''} farther`] },
+    { id: 'a', name: 'Archers', one: 'archer', pow: .85, hp: .8, reach: 2, cost: 3, good: [0], d: 'They shoot over the front line. Good against knights.', up: ['Range', n => `They start shooting ${n} step${n > 1 ? 's' : ''} sooner${n > 1 ? ', and hit lands 2 away' : ''}`] },
     { id: 'r', name: 'Riders', one: 'rider', pow: 1.25, hp: 1.1, reach: 1, cost: 4, good: [1, 3], d: 'They charge archers and catapults.', up: ['Speed', n => `They strike ${n} step${n > 1 ? 's' : ''} sooner`] },
-    { id: 'c', name: 'Catapults', one: 'catapult', pow: 1.7, hp: .8, reach: 3, cost: 5, good: [], d: 'Slow to pay off, but they smash castles.', up: ['Range', n => `They fire ${n} step${n > 1 ? 's' : ''} farther`] },
+    { id: 'c', name: 'Catapults', one: 'catapult', pow: 1.7, hp: .8, reach: 3, cost: 5, good: [], d: 'They smash castles from far away.', up: ['Range', n => `They start firing ${n} step${n > 1 ? 's' : ''} sooner${n > 1 ? ', and hit lands 3 away' : ''}`] },
   ];
   const GOOD = 1.6, STEP = .16;
   const TRAITS = {
@@ -104,42 +104,53 @@ const K = (() => {
   function linked(s, p, a) { const seen = new Set([a]), q = [a]; while (q.length) for (const j of s.lands[q.pop()].links) if (!seen.has(j) && same(s, s.lands[j].own, p)) { seen.add(j); q.push(j); } seen.delete(a); return [...seen]; }
   function path(s, a, b) { const from = { [a]: -1 }, q = [a]; while (q.length) { const i = q.shift(); if (i === b) { const r = []; for (let k = b; k !== -1; k = from[k]) r.unshift(k); return r; } for (const j of s.lands[i].links) if (!(j in from)) { from[j] = i; q.push(j); } } return [a, b]; }
 
-  /* ---------- battle: first whoever can reach shoots, then the armies meet ---------- */
+  /* ---------- battle: whoever can reach shoots, then knights and riders charge while the shooters fire from behind ---------- */
+  const front = u => u[0] + u[2], back = u => u[1] + u[3];
   function side(s, p, u, o) { // o: { hit, tough, lead }
     const b = k => perk(s, p, k), wild = is(s, p, 'thistle') ? has(s, p, 'wild') ? 1.1 : .9 : 1;
     return { u: [...u], pow: UNITS.map((U, t) => U.pow * (1 + .2 * b(U.id + 'str')) * wild * (has(s, p, 'teach') ? 1.15 : 1) * (t === 2 && has(s, p, 'spur') ? 1.25 : 1) * o.hit), hp: UNITS.map(U => U.hp * (1 + .2 * b(U.id + 'def')) * o.tough), reach: UNITS.map((U, t) => U.reach + (t ? b(U.id + 'x') : 0) + (has(s, p, 'far') && (t === 1 || t === 3) ? 1 : 0)), shield: 1 - .25 * b('kx'), good: has(s, p, 'double') ? 2.1 : GOOD, calm: has(s, p, 'steady') };
   }
   function blows(A, B, far, walls) { // what A does to B in one step
     const n = size(B.u), lost = none(); if (n <= 0) return lost;
-    for (let x = 0; x < 4; x++) { if (A.u[x] <= 0 || A.reach[x] < far) continue; const shot = x === 1 || x === 3, d = A.u[x] * A.pow[x] * STEP * (far ? far > UNITS[x].reach ? .65 : 1 : x === 1 ? .65 : x === 3 ? .45 : 1) * (x === 3 && walls ? 2.2 : 1); for (let y = 0; y < 4; y++) if (B.u[y] > 0) lost[y] += d * B.u[y] / n * (UNITS[x].good.includes(y) ? B.calm ? 1 + (A.good - 1) * .4 : A.good : 1) * (shot && y === 0 ? B.shield : 1) / B.hp[y]; }
+    const safe = back(A.u) > 0 ? .65 + .35 * Math.min(1, front(A.u) / back(A.u)) : 1; // shooters need somebody in front of them
+    for (let x = 0; x < 4; x++) { if (A.u[x] <= 0 || A.reach[x] < far) continue; const shot = x === 1 || x === 3, d = A.u[x] * A.pow[x] * STEP * (far ? far > UNITS[x].reach ? .65 : 1 : shot ? A.away ? 1 : safe : 1) * (x === 3 && walls ? 2.2 : 1); const w = B.u.map((v, y) => v * (x === 0 && (y === 1 || y === 3) && front(B.u) > .5 ? .25 : 1)), all = sum(w) || 1; for (let y = 0; y < 4; y++) if (B.u[y] > 0) lost[y] += d * w[y] / all * (UNITS[x].good.includes(y) ? B.calm ? 1 + (A.good - 1) * .4 : A.good : 1) * (shot && y === 0 ? B.shield : 1) / B.hp[y]; }
     return lost;
   }
-  const clash = (A, B, far, walls) => { const a = blows(B, A, far, false), b = blows(A, B, far, walls); A.u = A.u.map((x, i) => Math.max(0, x - a[i])); B.u = B.u.map((x, i) => Math.max(0, x - b[i])); };
+  const clash = (A, B, far, walls, C) => { const a = blows(B, A, far, false), b = blows(A, B, far, walls); if (C) { const c = blows(C, B, far, walls); for (let i = 0; i < 4; i++) b[i] += c[i]; } A.u = A.u.map((x, i) => Math.max(0, x - a[i])); B.u = B.u.map((x, i) => Math.max(0, x - b[i])); };
   const tidy = u => { const r = u.map(Math.round); if (!size(r)) r[top(u)] = 1; return r; };
-  // p attacks land i with army u. o: sides, dig (they dug in), m (the defenders), pa/qa (that side goes all out), half (stop when the armies meet), from (go on from there)
+  // p attacks land i with army u. o: sides, dig (they dug in), m (the defenders), pa/qa (that side goes all out), half (stop when the armies meet), from (go on from there), cover (soldiers shooting from another land, who cannot be hurt)
   function fight(s, i, p, u, o = {}) {
     const l = s.lands[i], q = l.own, m = o.m || l.u, nA = size(u), nB = size(m), over = (x, a, b) => has(s, x, 'overrun') && a >= 2 * b ? 1.25 : 1;
     const A = side(s, p, u, { hit: (1 + (has(s, p, 'flank') ? .3 : .15) * ((o.sides || 1) - 1)) * over(p, nA, nB) * (has(s, p, 'backstab') && s.plans[p]?.orders.some(x => x.k === 'scout' && x.at === i) ? 1.3 : 1), tough: 1 });
     const D = side(s, q, m, { hit: over(q, nB, nA) * (o.dig && has(s, q, 'ambush') ? 1.4 : 1) * (q < 0 ? .85 : 1), tough: (l.castle ? has(s, q, 'stone') ? 2.1 : 1.5 : 1.1) * (l.trait === 'high' ? 1.3 : 1) * (is(s, q, 'bears') ? 1.25 : 1) * (o.dig ? 1.35 : 1) });
-    if (!o.from) for (let far = Math.max(...A.reach, ...D.reach); far > 0 && size(A.u) > .3 && size(D.u) > .3; far--) clash(A, D, far, l.castle); if (o.half) return { a: A.u, b: D.u };
+    const C = o.cover && size(o.cover.u) ? side(s, o.cover.p, o.cover.u, { hit: 1, tough: 1 }) : null; if (C) C.away = true;
+    if (!o.from) for (let far = Math.max(...A.reach, ...D.reach, ...(C ? C.reach : [])); far > 0 && size(A.u) > .3 && size(D.u) > .3; far--) clash(A, D, far, l.castle, C); if (o.half) return { a: A.u, b: D.u };
     if (o.pa) A.pow = A.pow.map(x => x * 1.35); if (o.qa) D.pow = D.pow.map(x => x * 1.35);
-    for (let t = 0; t < 60 && size(A.u) > .4 && size(D.u) > .4; t++) clash(A, D, 0, l.castle); const win = size(D.u) <= .4 && size(A.u) > size(D.u), tired = (x, all) => all ? x.map(v => v * .7) : x;
+    for (let t = 0; t < 60 && size(A.u) > .4 && size(D.u) > .4; t++) clash(A, D, 0, l.castle, C); const win = size(D.u) <= .4 && size(A.u) > size(D.u), tired = (x, all) => all ? x.map(v => v * .7) : x;
     return { win, left: win ? tidy(tired(A.u, o.pa)) : part(u, .2), foe: win ? none() : tidy(tired(D.u, o.qa)) };
   }
+
+  // shooting from another land: how many lands away each kind reaches
+  const range = (s, p, t) => t === 1 || t === 3 ? (t === 3 ? 2 : 1) + (perk(s, p, UNITS[t].id + 'x') > 1 ? 1 : 0) : 0;
+  function steps(s, a) { const d = { [a]: 0 }, q = [a]; while (q.length) { const i = q.shift(); if (d[i] < 3) for (const j of s.lands[i].links) if (!(j in d)) { d[j] = d[i] + 1; q.push(j); } } return d; }
+  const shooters = (s, p, a, b, u = ready(s, p, a), d = steps(s, a)[b]) => u.map((x, t) => d && d <= range(s, p, t) ? x : 0); // who in land a can hit land b
+  function bombard(s, i, p, u) { const l = s.lands[i], q = l.own, C = side(s, p, u, { hit: .55, tough: 1 }), D = side(s, q, l.u, { hit: 1, tough: (l.castle ? has(s, q, 'stone') ? 2.1 : 1.5 : 1.1) * (l.trait === 'high' ? 1.3 : 1) * (is(s, q, 'bears') ? 1.25 : 1) }); C.away = true; for (let far = Math.max(...C.reach); far > 0; far--) { const b = blows(C, D, far, l.castle); D.u = D.u.map((x, t) => Math.max(0, x - b[t])); } return tidy(D.u); }
+  const cover = (s, p, i) => { const O = s.kings.filter(k => !k.out && same(s, k.p, p)).flatMap(k => (s.plans[k.p]?.orders || []).filter(o => o.k === 'fire' && o.to === i).map(o => ({ ...o, p: k.p }))); return O.length ? { p: O[0].p, from: O[0].from, u: O.reduce((a, o) => plus(a, o.u), none()) } : undefined; };
 
   /* ---------- orders ---------- */
   const planOf = (s, p) => s.plans[p];
   const weight = (s, p, o, before) => o.k === 'scout' && is(s, p, 'foxes') && !before.some(x => x.k === 'scout') || o.k === 'guard' && has(s, p, 'keep') ? 0 : 1;
   const usedOrders = (s, p) => { const O = s.plans[p].orders; return sum(O.map((o, k) => weight(s, p, o, O.slice(0, k)))); }, left = (s, p) => orders(s, p) - usedOrders(s, p);
-  const ready = (s, p, i) => s.plans[p].orders.filter(o => o.k === 'go' && o.from === i).reduce((u, o) => minus(u, o.u), s.lands[i].u);
+  const ready = (s, p, i) => s.plans[p].orders.filter(o => (o.k === 'go' || o.k === 'fire') && o.from === i).reduce((u, o) => minus(u, o.u), s.lands[i].u);
   const bill = (s, p, r) => sum(r.map((n, t) => n * price(s, p, t))), purse = (s, p) => s.kings[p].gold - sum(Object.values(s.plans[p].recruits).map(r => bill(s, p, r))) - sum(s.plans[p].orders.map(o => o.gold || 0));
   const bribeCost = (s, p, i) => { const l = s.lands[i]; if (l.castle || same(s, l.own, p) || !l.links.some(j => s.lands[j].own === p)) return 0; return l.own < 0 ? has(s, p, 'bribe') && !l.den ? 15 : 0 : has(s, p, 'turn') ? 15 + 4 * Math.ceil(guess(s, p, i)) : 0; };
   function add(s, p, o) {
     const P = s.plans[p], L = s.lands, dup = k => P.orders.some(x => x.k === k && x.at === o.at); if (s.over || left(s, p) < weight(s, p, o, P.orders)) return false;
     if (o.k === 'go') { if (L[o.from].own !== p || size(o.u) < 1 || minus(ready(s, p, o.from), o.u).some(x => x < 0) || !(same(s, L[o.to].own, p) ? linked(s, p, o.from) : reach(s, p, o.from)).includes(o.to)) return false; }
+    if (o.k === 'fire') { const can = L[o.from].own === p && !same(s, L[o.to].own, p) && shooters(s, p, o.from, o.to); if (!can || size(o.u) < 1 || minus(can, o.u).some(x => x < 0)) return false; }
     if ((o.k === 'guard' || o.k === 'decoy') && (L[o.at].own !== p || dup(o.k))) return false;
     if (o.k === 'bribe') { o.gold = bribeCost(s, p, o.at); if (!o.gold || purse(s, p) < o.gold || dup('bribe')) return false; }
-    if (o.k === 'scout') { const l = L[o.at], q = l.own; if (q < 0 || same(s, q, p) || l.known === s.round && !p) return false; if (!p) l.known = s.round; if (is(s, p, 'foxes')) { const g = clamp(purse(s, q), 0, has(s, p, 'loot') ? 16 : 8); s.kings[q].gold -= g; s.kings[p].gold += g; } if (has(s, p, 'sabotage')) { l.u = minus(l.u, part(l.u, .25)); for (const x of s.plans[q].orders) if (x.k === 'go' && x.from === o.at) { const r = plus(ready(s, q, o.at), x.u); x.u = x.u.map((v, t) => clamp(v, 0, Math.max(0, r[t]))); } } stat(s, p, 'scouts'); }
+    if (o.k === 'scout') { const l = L[o.at], q = l.own; if (q < 0 || same(s, q, p) || l.known === s.round && !p) return false; if (!p) l.known = s.round; if (is(s, p, 'foxes')) { const g = clamp(purse(s, q), 0, has(s, p, 'loot') ? 16 : 8); s.kings[q].gold -= g; s.kings[p].gold += g; } if (has(s, p, 'sabotage')) { l.u = minus(l.u, part(l.u, .25)); for (const x of s.plans[q].orders) if ((x.k === 'go' || x.k === 'fire') && x.from === o.at) { const r = plus(ready(s, q, o.at), x.u); x.u = x.u.map((v, t) => clamp(v, 0, Math.max(0, r[t]))); } } stat(s, p, 'scouts'); }
     P.orders.push(o); return true;
   }
   const drop = (s, p, k) => { const o = s.plans[p].orders[k]; if (!o || o.k === 'scout') return false; s.plans[p].orders.splice(k, 1); return true; };
@@ -147,7 +158,7 @@ const K = (() => {
   function learn(s, p, j = rnd(2)) { const c = upCost(s, p), k = s.kings[p]; if (c === null || purse(s, p) < c) return false; k.gold -= c; k.free = false; k.picks.push(KINDS[k.kind].ups[k.ups][j][0]); k.ups++; return true; }
   const stat = (s, p, k, n = 1) => { if (!p) s.stat[k] = (s.stat[k] || 0) + n; };
   // everything a scout learns about a land: its real army, and what it is about to do. home: who will be there when you arrive
-  const secrets = (s, i) => { const l = s.lands[i], q = l.own; if (q < 0) return null; const O = s.plans[q].orders, goes = O.filter(o => o.k === 'go' && o.from === i), more = O.filter(o => o.k === 'go' && o.to === i).reduce((a, o) => plus(a, o.u), s.plans[q].recruits[i] || none()); return { u: l.u, decoy: l.decoy, more, guard: O.some(o => o.k === 'guard' && o.at === i), goes, home: plus(goes.reduce((a, o) => minus(a, o.u), l.u), more) }; };
+  const secrets = (s, i) => { const l = s.lands[i], q = l.own; if (q < 0) return null; const O = s.plans[q].orders, goes = O.filter(o => o.k === 'go' && o.from === i), more = O.filter(o => o.k === 'go' && o.to === i).reduce((a, o) => plus(a, o.u), s.plans[q].recruits[i] || none()); return { u: l.u, decoy: l.decoy, more, fires: O.filter(o => o.k === 'fire' && o.from === i), guard: O.some(o => o.k === 'guard' && o.at === i), goes, home: plus(goes.reduce((a, o) => minus(a, o.u), l.u), more) }; };
   function rumor(s, p) { // what people say about a rival's plan. Mostly true
     const P = s.plans[p], n = Object.values(P.recruits).reduce(plus, none()), go = P.orders.filter(o => o.k === 'go' && !same(s, s.lands[o.to].own, p)).sort((a, b) => size(b.u) - size(a.u))[0]; let unit = size(n) ? top(n) : -1, at = go ? go.to : -1;
     if (!has(s, 0, 'spies') && Math.random() > TRUE) { unit = pick([0, 1, 2, 3].filter(c => c !== unit)); const near = mine(s, p).flatMap(i => s.lands[i].links).filter(j => !same(s, s.lands[j].own, p)); if (near.length) at = pick(near); } return { unit, at };
@@ -159,9 +170,9 @@ const K = (() => {
     const L = s.lands, k = s.kings[p], own = mine(s, p), P = s.plans[p] = { orders: [], recruits: {} }; if (k.out || !own.length) return; const n = i => size(L[i].u);
     const foes = i => reachers(s, p, i), fear = i => Math.max(0, ...foes(i).map(j => guess(s, p, j) * .85)), worth = i => { const l = L[i]; return (l.castle ? 45 : 9) + (l.trait ? 5 : 0) + (l.den ? 6 : 0) + (s.prize?.d === i ? s.prize.at - s.round < 2 ? 18 : 8 : 0) + (l.home === s.ally && s.ally > 0 && friend(s, p) && s.kings[s.ally].out ? 20 : 0); };
     if (!again && k.ups < 3 && k.gold >= upCost(s, p) && own.length > 1 + k.ups && Math.random() < .75) learn(s, p); const save = k.ups < 3 && own.every(i => fear(i) < n(i) * 1.3) && Math.random() < .45 ? k.gold * .6 : 0;
-    const spots = own.filter(i => canRecruit(s, p, i)); if (spots.length) { const at = spots.sort((a, b) => (fear(b) - n(b) + (L[b].castle ? 4 : 0)) - (fear(a) - n(a) + (L[a].castle ? 4 : 0)))[0], near = foes(at).sort((a, b) => guess(s, p, b) - guess(s, p, a))[0] ?? own.flatMap(foes)[0], smart = near !== undefined && Math.random() < brain.wit ? answer(est(s, p, near)) : k.unit; for (const [t, f] of [[smart, .6], [Math.random() < .6 ? k.unit : rnd(3), 1]]) recruit(s, p, at, t, Math.floor((purse(s, p) - save) * f / price(s, p, t))); }
+    const spots = own.filter(i => canRecruit(s, p, i)); if (spots.length) { const at = spots.sort((a, b) => (fear(b) - n(b) + (L[b].castle ? 4 : 0)) - (fear(a) - n(a) + (L[a].castle ? 4 : 0)))[0], near = foes(at).sort((a, b) => guess(s, p, b) - guess(s, p, a))[0] ?? own.flatMap(foes)[0], smart = near !== undefined && Math.random() < brain.wit ? answer(est(s, p, near)) : k.unit; const W = whole(s, p), line = t => (t === 1 || t === 3) && back(W) > front(W) ? k.unit === 2 ? 2 : 0 : t; for (const [t, f] of [[line(smart), .6], [line(Math.random() < .6 ? k.unit : rnd(3)), 1]]) recruit(s, p, at, t, Math.floor((purse(s, p) - save) * f / price(s, p, t))); }
     if (p === s.ally) teamwork(s, own, fear); const ahead = s.kings.find(q => !same(s, q.p, p) && !q.out && teamLands(s, q.p) > s.lands.length * (friend(s, q.p) ? .4 : .42))?.p;
-    const odds = (j, u, sides, q) => { let win = 0, lost = 0; for (const f of [.75, 1, 1.3]) { const e = q < 0 ? [...L[j].u] : est(s, p, j, f).map(x => x * (L[j].castle ? 1.2 : 1.05)), dig = q >= 0 && f > 1, r = fight(s, j, p, u, { sides, dig, m: e }); win += r.win / 3; lost += (size(u) - size(r.left)) / 3; if (q < 0) return { win: +r.win, lost: size(u) - size(r.left) }; } return { win, lost }; };
+    const odds = (j, u, sides, q, extra) => { const c = extra || cover(s, p, j); let win = 0, lost = 0; for (const f of [.75, 1, 1.3]) { const e = q < 0 ? [...L[j].u] : est(s, p, j, f).map(x => x * (L[j].castle ? 1.2 : 1.05)), dig = q >= 0 && f > 1, r = fight(s, j, p, u, { sides, dig, m: e, cover: c }); win += r.win / 3; lost += (size(u) - size(r.left)) / 3; if (q < 0) return { win: +r.win, lost: size(u) - size(r.left) }; } return { win, lost }; };
     for (let turn = 0; turn < 10 && left(s, p) > 0; turn++) {
       const C = [], O = P.orders;
       for (const i of own) {
@@ -173,6 +184,8 @@ const K = (() => {
           C.push([(r.win - was) * (worth(j) + (q >= 0 ? 4 : 0) + (ahead !== undefined && same(s, q, ahead) ? 9 : 0)) - (mates.length ? 1 : r.lost * .5), { k: 'go', from: i, to: j, u: go }]);
         }
       }
+      for (const i of own) { const have = ready(s, p, i); if (back(have) < 3) continue; const near = steps(s, i); for (const j in near) { const e = L[j], q = e.own; if (same(s, q, p) || !near[j] || O.some(o => o.k === 'fire' && o.to === +j)) continue; const u = shooters(s, p, i, j, have, near[j]); if (size(u) < 3) continue;
+        const mates = O.filter(o => o.k === 'go' && o.to === +j), a = mates.reduce((x, o) => plus(x, o.u), none()), gain = mates.length ? odds(j, a, mates.length, q, { p, u }).win - odds(j, a, mates.length, q).win : 0; C.push([gain * worth(j) + (q >= 0 ? .09 : .04) * (size(u) + (e.castle ? 2 * u[3] : 0)) * (mates.length ? 1.5 : 1), { k: 'fire', from: i, to: +j, u }]); } }
       if (is(s, p, 'guild')) for (const j of new Set(own.flatMap(i => L[i].links))) { const g = bribeCost(s, p, j); if (g && purse(s, p) >= g) C.push([worth(j) * .9 - g * .2, { k: 'bribe', at: j }]); }
       if (brain.wit > 0 && s.level !== 'easy' && Math.random() < .12) { const i = own.filter(i => fear(i) > n(i))[0]; if (i !== undefined) C.push([3.2, { k: 'decoy', at: i }]); }
       const best = C.map(([v, o]) => [v * (1 + (Math.random() - .5) * brain.noise), o]).sort((a, b) => b[0] - a[0])[0]; if (!best || best[0] < .6 || !add(s, p, best[1])) break;
@@ -209,11 +222,13 @@ const K = (() => {
     yield { k: 'moves', moves };
     for (const k of alive()) for (const o of s.plans[k.p].orders) if (o.k === 'bribe') { const l = L[o.at]; if (k.gold < o.gold || same(s, l.own, k.p)) continue; k.gold -= o.gold; const q = l.own; l.own = k.p; l.den = false; if (!size(l.u)) l.u = [1, 0, 0, 0]; yield { k: 'done', F: { bribe: true, d: o.at, p: k.p, q } }; }
     for (const m of moves) { m.friendly = same(s, L[m.to].own, m.p); if (m.friendly) L[m.to].u = plus(L[m.to].u, m.u); }
+    const shot = (g, p) => { const c = cover(s, p, g); if (!c) return undefined; c.u = none(); for (const k of alive()) if (same(s, k.p, p)) for (const o of s.plans[k.p].orders) if (o.k === 'fire' && o.to === g && same(s, L[o.from].own, p)) c.u = plus(c.u, o.u.map((x, t) => Math.min(x, L[o.from].u[t]))); return size(c.u) ? c : undefined; };
     const groups = {}; for (const m of moves) if (!m.friendly) { const g = groups[m.to + ':' + (friend(s, m.p) ? 0 : m.p)] ||= { d: m.to, p: m.p, u: none(), parts: [] }; if (!m.p) g.p = 0; g.u = plus(g.u, m.u); g.parts.push(m); }
     const all = mix(Object.values(groups)); all.forEach(g => { g.late = all.some(x => x.d === g.d && (friend(s, x.p) || friend(s, L[x.d].own))); });
+    for (const k of alive()) for (const d of new Set(s.plans[k.p].orders.filter(o => o.k === 'fire').map(o => o.to))) { const l = L[d], q = l.own; if (same(s, q, k.p) || all.some(g => g.d === d && same(s, g.p, k.p)) || friend(s, k.p) && k.p && s.plans[0].orders.some(o => o.k === 'fire' && o.to === d)) continue; const c = shot(d, k.p); if (!c) continue; const was = [...l.u]; l.u = bombard(s, d, c.p, c.u); if (size(was) > size(l.u)) yield { k: 'done', F: { shot: true, d, p: k.p, q, cover: c, lost: minus(was, l.u).map(x => Math.max(0, x)) } }; }
     for (const g of all.sort((a, b) => a.late - b.late || size(b.u) - size(a.u))) {
       const l = L[g.d], q = l.own, p = g.p; if (K2[p].out) continue; if (same(s, q, p)) { l.u = plus(l.u, g.u); continue; }
-      const F = { d: g.d, p, q, u: g.u, m: [...l.u], dig: q >= 0 && s.plans[q].orders.some(o => o.k === 'guard' && o.at === g.d), sides: g.parts.length, castle: l.castle, high: l.trait === 'high' }, empty = !size(l.u), base = { sides: F.sides, dig: F.dig }; let r = empty ? { win: true, left: F.u, foe: none() } : fight(s, g.d, p, F.u, base), back = null;
+      const F = { d: g.d, p, q, u: g.u, m: [...l.u], dig: q >= 0 && s.plans[q].orders.some(o => o.k === 'guard' && o.at === g.d), sides: g.parts.length, castle: l.castle, high: l.trait === 'high' }, empty = !size(l.u), base = { sides: F.sides, dig: F.dig, cover: F.cover = shot(g.d, p) }; let r = empty ? { win: true, left: F.u, foe: none() } : fight(s, g.d, p, F.u, base), back = null;
       const att = friend(s, p); if (q >= 0 && !empty && (att || friend(s, q))) {
         F.big = true; F.mid = fight(s, g.d, p, F.u, { ...base, half: true }); const en = att ? 'qa' : 'pa'; if (att === r.win && Math.random() < LEVEL[s.level].second) { const x = fight(s, g.d, p, F.u, { ...base, [en]: 1 }); if (x.win !== r.win) { r = x; base[en] = 1; F.rage = true; } }
         const run = o => { const x = o.more, a = att && x ? plus(F.mid.a, x) : F.mid.a, b = !att && x ? plus(F.mid.b, x) : F.mid.b; return fight(s, g.d, p, a, { ...base, ...o, m: b, from: true, sides: base.sides + (att && x ? 1 : 0) }); };
@@ -252,6 +267,6 @@ const K = (() => {
     const kinds = mix(Object.keys(KINDS)), out = p => !o.lands.some(l => l.own === p && l.castle), count = s.kings ? s.kings.length : s.rivals.length + 1; if (out(0)) { const h = o.lands.find(l => l.own === 0); if (h) h.castle = true; }
     for (let p = 0; p < count; p++) { const was = s.kings?.[p], kind = was?.kind || kinds[p % 6], k = newKing(p, kind, styled(kind, o.points), o.points); k.color = COLORS[o.ally > 0 || !p ? p : p + 1]; if (was) k.gold = Math.max(0, was.gold); k.out = out(p); if (k.out) for (const l of o.lands) if (l.own === p) l.own = -1; o.kings.push(k); } if (!s.kings) scenery(o); begin(o); return o;
   }
-  return { SIZES, COLORS, UNITS, TRAITS, KINDS, PERKS, LEVEL, BANDS, TRUE, size, plus, minus, part, topOf: top, none, spent, styled, newGame, modernise, tile, king, perk, mine, owner, has, is, income, pays, price, bill, upCost, orders, left, canRecruit, goalLands, whole, usual, band, sees, guess, est, reach, linked, path, fight, side, planOf, ready, purse, bribeCost, add, drop, recruit, learn, secrets, think, answer, spareFor, resolve, play, reachers, same, friend, teamLands, ask, askable };
+  return { SIZES, COLORS, UNITS, TRAITS, KINDS, PERKS, LEVEL, BANDS, TRUE, size, plus, minus, part, topOf: top, none, spent, styled, newGame, modernise, tile, king, perk, mine, owner, has, is, income, pays, price, bill, upCost, orders, left, canRecruit, goalLands, whole, usual, band, sees, guess, est, reach, linked, path, fight, side, planOf, ready, shooters, range, cover, bombard, purse, bribeCost, add, drop, recruit, learn, secrets, think, answer, spareFor, resolve, play, reachers, same, friend, teamLands, ask, askable };
 })();
 if (typeof module !== 'undefined') module.exports = K;

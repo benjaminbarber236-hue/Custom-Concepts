@@ -16,8 +16,9 @@ You win when every rival castle has fallen. If your castle falls, you lose.
 
 ## Battles
 
-- Knights beat riders, riders beat archers, archers beat knights. Catapults are weak up close but break castles.
-- Archers and catapults shoot first, then the armies meet. In between you may choose: keep fighting, go all out, send help, or fall back.
+- Knights beat riders, riders beat archers, archers beat knights. Catapults break castles.
+- Knights and riders charge in front while archers and catapults keep shooting from behind. Before the armies meet you may choose: keep fighting, go all out, send help, or fall back.
+- Shooting from afar is an order of its own: archers hit lands next door, catapults 2 lands away, and two points in Range adds one more. The shooters stay home. If your soldiers attack the same land that round, they are covered the whole time.
 - You only see roughly how big rival armies are. Rumors say what they are training (true about 4 times in 5). Scouts show the real army and its plan.
 
 ## Two islands
