@@ -16,6 +16,9 @@ The first time, pick a starter program: **Full body** (3 days), **Push / Pull / 
 | **History** | A month calendar with a dot on each workout day, monthly totals (workouts, time, weight lifted) and every workout with its sets. Tap a day to see just that day. **Log a past workout** if you forgot to use the app. |
 | **Progress** | **Workouts per week** for the last 12 weeks against your goal, your **body weight** trend, and every exercise you've done with its best. Tap an exercise for its records, a chart of your estimated 1-rep max (or heaviest weight for high-rep work), and every time you did it. |
 
+## Workouts & exercises (Settings)
+**Settings → Workouts & exercises** lists everything in three tabs: **Workouts** (your routines), **Exercises** (grouped by muscle, with search) and **Splits**. Each row has edit and delete, and each tab has **Add**. Deleting a workout can be undone from the message that pops up. Deleting an exercise you've logged keeps its sets in History and moves it to *Deleted exercises*, where **Bring back** restores it; one you never logged is removed completely.
+
 ## Splits: a different plan each week
 A **split** is a week's plan: how many days, and which routines in what order. Save as many as you like (say a 3-day, a 4-day and a 6-day one) under **Routines → Splits**. A routine can be in several splits.
 

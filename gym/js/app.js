@@ -278,10 +278,11 @@
   }
   function lastDone(r) { const w = S.finished().find((x) => x.routine === r.id); return w ? ' · last ' + u.relDay(w.date).toLowerCase() : ''; }
 
-  function viewRoutine(id) {
+  const backLink = (from) => (from === 'lib' ? `<a href="#/library/${libTab}" class="back">${icon('left')} Workouts & exercises</a>` : `<a href="#/routines" class="back">${icon('left')} Routines</a>`);
+  function viewRoutine(id, from) {
     const r = S.find('routines', id);
-    if (!r) return `<a href="#/routines" class="back">${icon('left')} Routines</a><div class="empty">That routine was deleted.</div>`;
-    return `<a href="#/routines" class="back">${icon('left')} Routines</a>
+    if (!r) return `${backLink(from)}<div class="empty">That routine was deleted.</div>`;
+    return `${backLink(from)}
       <header class="page-head"><div><button class="title-btn" data-act="routine-rename" data-id="${r.id}"><h1>${esc(r.name)}</h1></button><p class="muted">Tap the name to rename. Sets and reps are your goal for each exercise.</p></div></header>
       ${r.items.length ? `<div class="card list">${r.items.map((it, i) => `<div class="ritem">
           <div class="row"><a href="#/exercise/${esc(it.ex)}" class="grow"><b>${esc(exName(it.ex))}</b></a>
@@ -300,12 +301,12 @@
       </div>`;
   }
 
-  function viewSplit(id) {
+  function viewSplit(id, from) {
     const x = S.find('splits', id);
-    if (!x) return `<a href="#/routines" class="back">${icon('left')} Routines</a><div class="empty">That split was deleted.</div>`;
+    if (!x) return `${backLink(from)}<div class="empty">That split was deleted.</div>`;
     const rs = S.splitRoutines(x), on = S.db.settings.split === x.id;
     const rest = S.db.routines.filter((r) => !x.routines.includes(r.id));
-    return `<a href="#/routines" class="back">${icon('left')} Routines</a>
+    return `${backLink(from)}
       <header class="page-head"><div><button class="title-btn" data-act="split-rename" data-id="${x.id}"><h1>${esc(x.name)}</h1></button><p class="muted">Tap the name to rename. Up next goes through these routines in order, then starts over.</p></div></header>
       <section class="card sec"><h2>Days a week</h2>
         <div class="seg">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<label><input type="radio" name="days" value="${n}" ${x.days === n ? 'checked' : ''} data-act="split-days" data-id="${x.id}"><span>${n}</span></label>`).join('')}</div>
@@ -355,7 +356,7 @@
     const used = new Map();
     S.finished().forEach((w) => w.entries.forEach((e) => { if (!used.has(e.ex)) used.set(e.ex, w.date); }));
     const q = exQuery.trim().toLowerCase();
-    const list = db.exercises.filter((x) => !q || x.name.toLowerCase().includes(q) || x.muscle.toLowerCase().includes(q))
+    const list = db.exercises.filter((x) => !x.hidden || used.has(x.id)).filter((x) => !q || x.name.toLowerCase().includes(q) || x.muscle.toLowerCase().includes(q))
       .sort((a, b) => (used.has(b.id) - used.has(a.id)) || (used.get(b.id) || '').localeCompare(used.get(a.id) || '') || a.name.localeCompare(b.name));
     const bwFirst = body[0], bwLast = body[body.length - 1];
     return `${head('Progress')}
@@ -485,7 +486,7 @@
 
   // ================= Sheets =================
   function pickExercise(title, onPick) {
-    const list = () => S.db.exercises.slice().sort((a, b) => P.MUSCLES.indexOf(a.muscle) - P.MUSCLES.indexOf(b.muscle) || a.name.localeCompare(b.name));
+    const list = () => S.db.exercises.filter((x) => !x.hidden).sort((a, b) => P.MUSCLES.indexOf(a.muscle) - P.MUSCLES.indexOf(b.muscle) || a.name.localeCompare(b.name));
     const s = u.sheet({
       title,
       body: `<label class="quick search">${icon('search')}<input type="search" name="q" placeholder="Search or type a new name" autocomplete="off" aria-label="Search exercises"></label>
@@ -511,6 +512,19 @@
     if (/\b(raise|fly|flye|curl|extension|kickback|pushdown|row|pullover|cross)/.test(n)) return /cable/.test(n) ? ['Cable', 'Dumbbell'] : ['Dumbbell', 'Cable'];
     return [];
   }
+  // Deleting an exercise you've logged keeps its name and sets in History (it's only hidden from
+  // your lists and routines, and can be brought back). One never logged is removed completely.
+  async function deleteExercise(x) {
+    const n = S.db.workouts.filter((w) => w.entries.some((e) => e.ex === x.id)).length;
+    const inR = S.db.routines.filter((r) => r.items.some((it) => it.ex === x.id)).length;
+    const msg = `Delete ${x.name}?` + (inR ? ` It comes out of ${u.plural(inR, 'workout plan')}.` : '') + (n ? ` Your ${u.plural(n, 'logged workout')} with it stay in History.` : '');
+    if (!(await u.confirm(msg))) return false;
+    S.db.routines.forEach((r) => { r.items = r.items.filter((it) => it.ex !== x.id); });
+    if (n) { x.hidden = true; S.save(); } else S.remove('exercises', x.id);
+    u.toast(`Deleted ${x.name}`, n ? { label: 'Undo', run: () => { x.hidden = false; S.save(); render(); } } : undefined);
+    return true;
+  }
+
   // What an exercise is done with when no options were set, read from its name.
   function baseEquip(name) {
     const n = name.toLowerCase();
@@ -530,12 +544,7 @@
         <fieldset class="field"><legend>Ways you do it <em>(pick 2 or more to switch during a workout; the first ticked is the usual one)</em></legend>
           <div class="eq-pick">${eqAll.map((q) => `<label><input type="checkbox" name="equip" value="${esc(q)}" ${eqNow.includes(q) ? 'checked' : ''}><span>${esc(q)}</span></label>`).join('')}</div></fieldset>
         <label class="field"><span>Notes <em>(seat height, grip, form cues)</em></span><textarea name="notes" rows="3">${esc(x.notes)}</textarea></label>`,
-      danger: isNew ? null : { label: 'Delete', run: async () => {
-        const n = S.db.workouts.filter((w) => w.entries.some((e) => e.ex === x.id)).length;
-        if (!(await u.confirm(n ? `Delete ${x.name}? It's in ${u.plural(n, 'workout')}; those sets will show as “Deleted exercise”.` : `Delete ${x.name}?`))) return false;
-        S.db.routines.forEach((r) => { r.items = r.items.filter((it) => it.ex !== x.id); });
-        S.remove('exercises', x.id); go('#/progress'); return true;
-      } },
+      danger: isNew ? null : { label: 'Delete', run: async () => { if (!(await deleteExercise(x))) return false; if (/^#\/exercise\//.test(route)) go('#/progress'); else render(); return true; } },
       onMount(form) {
         if (!isNew) return;
         const nm = form.querySelector('[name=name]');
@@ -649,12 +658,49 @@
     });
   }
 
+  // ================= Workouts & exercises (from Settings) =================
+  let libTab = 'workouts', libQuery = '';
+  function viewLibrary(tab) {
+    if (/^(workouts|exercises|splits)$/.test(tab || '')) libTab = tab;
+    const db = S.db;
+    const live = db.exercises.filter((x) => !x.hidden), gone = db.exercises.filter((x) => x.hidden);
+    const tabs = [['workouts', `Workouts (${db.routines.length})`], ['exercises', `Exercises (${live.length})`], ['splits', `Splits (${db.splits.length})`]];
+    const rowBtns = (edit, del, id) => `<span class="row move"><button class="icon-btn sm" data-act="${edit}" data-id="${id}" aria-label="Edit">${icon('pen')}</button><button class="icon-btn sm del" data-act="${del}" data-id="${id}" aria-label="Delete">${icon('x')}</button></span>`;
+    let body = '';
+    if (libTab === 'workouts') {
+      body = `<div class="row"><p class="muted small">Your workout plans (routines). Tap one to change its exercises, sets, reps and equipment.</p><button class="btn sm primary" data-act="lib-routine-new">${icon('plus')} Add</button></div>
+        ${db.routines.length ? `<div class="card list">${db.routines.map((r) => `<div class="list-row lib-row">
+            <a href="#/routine/${r.id}/lib" class="grow"><span class="block">${esc(r.name)}</span><small class="muted">${u.plural(r.items.length, 'exercise')}${r.items.length ? ': ' + esc(r.items.slice(0, 3).map((it) => (S.exById(it.ex) || { name: '?' }).name).join(', ')) + (r.items.length > 3 ? '…' : '') : ''}</small></a>
+            ${rowBtns('lib-routine-edit', 'lib-routine-del', r.id)}</div>`).join('')}</div>` : `<div class="empty slim">No workouts yet. Add one, or add a starter program on the Routines tab.</div>`}`;
+    } else if (libTab === 'exercises') {
+      const q = libQuery.trim().toLowerCase();
+      const groups = P.MUSCLES.concat(live.map((x) => x.muscle).filter((m) => !P.MUSCLES.includes(m)));
+      body = `<div class="row"><label class="quick search grow">${icon('search')}<input type="search" placeholder="Search exercises" value="${esc(libQuery)}" data-libsearch aria-label="Search exercises"></label><button class="btn sm primary" data-act="ex-new">${icon('plus')} Add</button></div>
+        <div id="lib-ex">${groups.map((m) => { const xs = live.filter((x) => x.muscle === m).sort((a, b) => a.name.localeCompare(b.name)); return xs.length ? `<section class="sec lib-group" data-group>
+            <div class="sec-head"><h2>${esc(m)}</h2><span class="count">${xs.length}</span></div>
+            <div class="card list">${xs.map((x) => `<div class="list-row lib-row" data-name="${esc((x.name + ' ' + x.muscle + ' ' + (x.equip || []).join(' ')).toLowerCase())}" ${q && !(x.name + ' ' + x.muscle + ' ' + (x.equip || []).join(' ')).toLowerCase().includes(q) ? 'hidden' : ''}>
+                <button class="grow member" data-act="ex-edit" data-id="${x.id}"><span class="block">${esc(x.name)}</span><small class="muted">${esc([{ weight: 'Weight × reps', body: 'Bodyweight', time: 'Time & distance' }[x.kind], eqOrder(x.equip || []).join(' / ')].filter(Boolean).join(' · '))}</small></button>
+                ${rowBtns('ex-edit', 'lib-ex-del', x.id)}</div>`).join('')}</div></section>` : ''; }).join('')}</div>
+        ${gone.length ? `<details class="later"><summary>Deleted exercises (${gone.length})</summary><div class="card list">${gone.map((x) => `<div class="list-row lib-row"><span class="grow"><span class="block">${esc(x.name)}</span><small class="muted">Kept in your History</small></span><button class="btn sm" data-act="lib-ex-restore" data-id="${x.id}">Bring back</button></div>`).join('')}</div></details>` : ''}`;
+    } else {
+      body = `<div class="row"><p class="muted small">Week plans: how many days, and which workouts in what order. Pick one each week on Train.</p><button class="btn sm primary" data-act="split-new">${icon('plus')} Add</button></div>
+        ${db.splits.length ? `<div class="card list">${db.splits.map((x) => `<div class="list-row lib-row">
+            <a href="#/split/${x.id}/lib" class="grow"><span class="block">${esc(x.name)}${db.settings.split === x.id ? ' <small class="pill on-pill">This week</small>' : ''}</span><small class="muted">${u.plural(x.days, 'day')} a week · ${esc(S.splitRoutines(x).map((r) => r.name).join(' → ') || 'no workouts yet')}</small></a>
+            ${rowBtns('lib-split-edit', 'split-del', x.id)}</div>`).join('')}</div>` : `<div class="empty slim">No splits yet. Make one for each kind of week: 3 days, 4 days, 6 days.</div>`}`;
+    }
+    return `<a href="#/settings" class="back">${icon('left')} Settings</a>
+      ${head('Workouts & exercises', 'Add, change or delete anything.')}
+      <div class="seg lib-tabs">${tabs.map(([k, l]) => `<label><input type="radio" name="libtab" value="${k}" ${libTab === k ? 'checked' : ''} data-act="lib-tab"><span>${esc(l)}</span></label>`).join('')}</div>
+      ${body}`;
+  }
+
   // ================= Settings =================
   function viewSettings() {
     const s = S.db.settings, th = s.theme;
     const seg = (name, opts, cur) => `<div class="seg">${opts.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}" ${String(cur) === String(v) ? 'checked' : ''} data-act="setting" data-k="${name}"><span>${l}</span></label>`).join('')}</div>`;
     return `<a href="#/train" class="back">${icon('left')} Train</a>
       ${head('Settings')}
+      <a href="#/library" class="card lib-link"><span class="grow"><b class="block">Workouts & exercises</b><small class="muted">${u.plural(S.db.routines.length, 'workout')} · ${u.plural(S.db.exercises.filter((x) => !x.hidden).length, 'exercise')} · ${u.plural(S.db.splits.length, 'split')}. Add, change or delete.</small></span>${icon('right')}</a>
       <section class="card sec"><h2>Weights in</h2>${seg('unit', [['lb', 'Pounds (lb)'], ['kg', 'Kilograms (kg)']], s.unit)}</section>
       <section class="card sec"><h2>Workouts a week (goal)</h2>${seg('weekGoal', [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], s.weekGoal)}
         ${S.activeSplit() ? `<p class="muted small">This week your split <b class="ink">${esc(S.activeSplit().name)}</b> sets the goal: ${S.activeSplit().days} a week. This number is used in weeks with no split.</p>` : ''}</section>
@@ -761,6 +807,20 @@
     'ritem-sets'(el) { const it = S.find('routines', el.dataset.id).items[+el.dataset.i]; it.sets = Math.max(1, Math.min(10, it.sets + +el.dataset.d)); S.save(); render(); },
     'ritem-reps'(el) { const it = S.find('routines', el.dataset.id).items[+el.dataset.i]; it.reps = Math.max(1, Math.min(300, it.reps + +el.dataset.d)); S.save(); render(); },
     program(el) { programSheet(el.dataset.id); },
+    'lib-tab'(el) { libTab = el.value; go('#/library/' + libTab); },
+    'lib-routine-new'() { textSheet('New workout', 'Name', '', (v) => { const r = S.add('routines', { name: v, notes: '', items: [] }); go('#/routine/' + r.id + '/lib'); setTimeout(() => act['ritem-add']({ dataset: { id: r.id } }), 80); }); },
+    'lib-routine-edit'(el) { go('#/routine/' + el.dataset.id + '/lib'); },
+    async 'lib-routine-del'(el) {
+      const r = S.find('routines', el.dataset.id);
+      if (!(await u.confirm(`Delete the workout “${r.name}”? Times you did it stay in History.`))) return;
+      const inSplits = S.db.splits.map((x) => [x, x.routines.indexOf(r.id)]).filter(([, i]) => i >= 0);
+      inSplits.forEach(([x]) => { x.routines = x.routines.filter((id) => id !== r.id); });
+      const rm = S.remove('routines', r.id); render();
+      u.toast(`Deleted ${r.name}`, { label: 'Undo', run: () => { S.restore('routines', rm); inSplits.forEach(([x, i]) => x.routines.splice(i, 0, r.id)); S.save(); render(); } });
+    },
+    async 'lib-ex-del'(el) { if (await deleteExercise(S.exById(el.dataset.id))) render(); },
+    'lib-ex-restore'(el) { const x = S.exById(el.dataset.id); x.hidden = false; S.save(); render(); u.toast(`${x.name} is back`); },
+    'lib-split-edit'(el) { go('#/split/' + el.dataset.id + '/lib'); },
     'split-use'(el) { const x = S.find('splits', el.dataset.id); if (!x) return; S.useSplit(x.id); render(); u.toast(`This week: ${x.name}, ${u.plural(x.days, 'day')}`); },
     'split-new'() {
       u.sheet({ title: 'New split', submit: 'Make split', body: `<label class="field"><span>Name</span><input name="name" autofocus placeholder="e.g. 4-day upper / lower"></label>
@@ -791,7 +851,7 @@
       const x = S.find('splits', el.dataset.id);
       if (!(await u.confirm(`Delete the split “${x.name}”? Its routines stay.`))) return;
       if (S.db.settings.split === x.id) S.db.settings.split = '';
-      S.remove('splits', x.id); go('#/routines');
+      S.remove('splits', x.id); go(/^#\/library/.test(route) ? route : '#/routines');
     },
     month(el) { histMonth = u.shiftMonth(histMonth, +el.dataset.d); histDay = ''; render(); },
     day(el) { histDay = el.dataset.d === histDay ? '' : el.dataset.d; render(); },
@@ -841,6 +901,16 @@
     if (el.tagName !== 'INPUT') e.preventDefault();
     act[el.dataset.act](el);
   });
+  main.addEventListener('input', (e) => {
+    if (!e.target.hasAttribute('data-libsearch')) return;
+    libQuery = e.target.value;
+    const v = libQuery.trim().toLowerCase();
+    document.querySelectorAll('#lib-ex [data-group]').forEach((g) => {
+      let any = false;
+      g.querySelectorAll('.lib-row').forEach((r) => { const hit = !v || r.dataset.name.includes(v); r.hidden = !hit; any = any || hit; });
+      g.hidden = !any;
+    });
+  });
   // Exercise search on Progress filters in place.
   main.addEventListener('input', (e) => {
     if (!e.target.hasAttribute('data-exsearch')) return;
@@ -864,10 +934,10 @@
   const TABS = [['train', 'Train'], ['routines', 'Routines'], ['history', 'History'], ['progress', 'Progress']];
 
   function render() {
-    const [, view = 'train', id] = route.split('/');
+    const [, view = 'train', id, from] = route.split('/');
     const views = {
       train: viewTrain, routines: viewRoutines, history: viewHistory, progress: viewProgress, settings: viewSettings,
-      workout: () => viewWorkout(id), routine: () => viewRoutine(id), split: () => viewSplit(id), exercise: () => viewExercise(id),
+      workout: () => viewWorkout(id), routine: () => viewRoutine(id, from), split: () => viewSplit(id, from), library: () => viewLibrary(id), exercise: () => viewExercise(id),
     };
     const y = window.scrollY;
     const starting = S.loaded && S.mode !== 'signin' && !S.db.settings.started && !S.db.workouts.length && !S.db.routines.length;
@@ -875,7 +945,7 @@
     if (render.last === route) window.scrollTo(0, y); else window.scrollTo(0, 0);
     render.last = route;
     const fromW = id && view === 'workout' && S.find('workouts', id) && !S.find('workouts', id).active;
-    const tab = { settings: 'train', workout: fromW ? 'history' : 'train', routine: 'routines', split: 'routines', exercise: 'progress' }[view] || view;
+    const tab = { settings: 'train', workout: fromW ? 'history' : 'train', routine: from === 'lib' ? 'train' : 'routines', split: from === 'lib' ? 'train' : 'routines', library: 'train', exercise: 'progress' }[view] || view;
     const bar = document.getElementById('tabbar');
     bar.hidden = S.mode === 'signin' || !S.loaded || starting;
     const live = S.loaded && S.mode !== 'signin' && S.active();
