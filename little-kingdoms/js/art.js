@@ -47,6 +47,7 @@ const Art = (() => {
     stone: '<path d="M-11 6-8-5 0-10 8-6 11 6 2 10Z" fill="#8c97b5"/><path d="M-11 6-8-5 0-10 1-1 2 10Z" fill="#c9d1e6"/><path d="M-8-5 0-10 8-6 1-1Z" fill="#eef2fb"/>',
     gold: '<circle cy="1.5" r="10" fill="#d08d00"/><circle r="10" fill="#ffc928"/><path d="M-5 3-6-4-2-1 0-6 2-1 6-4 5 3Z" fill="#d08d00"/>',
     knight: '<path d="M-8-8Q0-13 8-8V2Q7 8 0 11-7 8-8 2Z" fill="#2f6bff"/><path d="M0-10.500V11Q7 8 8 2V-8Q4-10.5 0-10.500Z" fill="#1d49bd"/><path d="M0-7V7M-5-1H5" stroke="#fff" stroke-width="2.5"/>',
+    wren: '<circle r="12" fill="#ffd3ea"/><path d="M-8 9Q-10-7 0-7T8 9Q4 11 0 11T-8 9Z" fill="#7a3b1d"/><path d="M-6 12Q-6 6 0 6T6 12Z" fill="#ff5fb0"/><circle cy="0" r="5.6" fill="#ffd9b8"/><path d="M-6-1Q-4-6 1-5 5-4 6-1 6-8 0-8T-6-1Z" fill="#8f4a26"/><path d="M-5-6-5.5-11-2.5-8.5 0-12 2.5-8.5 5.5-11 5-6Z" fill="#ffc928" stroke="#d08d00" stroke-width=".7"/><circle cx="-2.1" cy=".4" r=".9" fill="#22305c"/><circle cx="2.1" cy=".4" r=".9" fill="#22305c"/><path d="M-1.8 2.8Q0 4.4 1.8 2.8" fill="none" stroke="#c5141f" stroke-width=".9" stroke-linecap="round"/>',
     eye: '<path d="M-11 0Q0-11 11 0 0 11-11 0Z" fill="#fff" stroke="#22305c" stroke-width="2"/><circle r="4.5" fill="#2f6bff"/><circle r="2" fill="#22305c"/>',
     none: '<circle r="8.5" fill="none" stroke="#8c97b5" stroke-width="2.5" stroke-dasharray="4 3.5"/>',
     hidden: '<path d="M-4-4Q-4-9 0-9T4-4Q4-1 0 1V3" fill="none" stroke="#59698f" stroke-width="3" stroke-linecap="round"/><circle cy="8" r="2" fill="#59698f"/>',
