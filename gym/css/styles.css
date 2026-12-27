@@ -671,3 +671,13 @@ body:has(#restbar:not([hidden])) #toast { bottom: calc(env(safe-area-inset-botto
 .eq-pick span { display: inline-block; padding: 8px 14px; border-radius: 99px; background: var(--surface-2); font-weight: 600; font-size: 14px; color: var(--muted); cursor: pointer; }
 .eq-pick input:checked + span { background: var(--accent); color: var(--accent-ink); }
 .eq-pick input:focus-visible + span { outline: 2px solid var(--accent); }
+
+/* Splits */
+.split-pick { display: flex; flex-direction: column; gap: 10px; }
+.split-pick .row { align-items: baseline; }
+.split-seg { flex-wrap: wrap; overflow: visible; }
+.split-card.on { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); }
+.on-pill { display: inline-flex; align-items: center; gap: 4px; background: var(--accent); color: var(--accent-ink); }
+.split-order { line-height: 1.6; }
+.add-chips { margin-top: 0; }
+.add-chips button { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }

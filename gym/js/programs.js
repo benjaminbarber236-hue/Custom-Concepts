@@ -36,16 +36,16 @@ L.programs = (function () {
 
   // Each routine: [name, [[exercise name, sets, reps], ...]]
   const PROGRAMS = [
-    { id: 'full', name: 'Full body', days: '3 days a week', blurb: 'Two workouts you alternate: A, B, A one week, B, A, B the next. Great for starting out or getting back in.', routines: [
+    { id: 'full', name: 'Full body', days: '3 days a week', splits: [['Full body (3 days)', 3]], blurb: 'Two workouts you alternate: A, B, A one week, B, A, B the next. Great for starting out or getting back in.', routines: [
       ['Full body A', [['Squat', 3, 5], ['Bench press', 3, 5], ['Barbell row', 3, 8], ['Dumbbell curl', 2, 12], ['Plank (seconds)', 3, 45]]],
       ['Full body B', [['Deadlift', 1, 5], ['Overhead press', 3, 8], ['Lat pulldown', 3, 10], ['Walking lunge', 2, 10], ['Triceps pushdown', 2, 12]]],
     ] },
-    { id: 'ppl', name: 'Push / Pull / Legs', days: '3 or 6 days a week', blurb: 'Chest, shoulders and triceps; back and biceps; then legs. Run it once or twice through each week.', routines: [
+    { id: 'ppl', name: 'Push / Pull / Legs', days: '3 or 6 days a week', splits: [['PPL (3 days)', 3], ['PPL twice (6 days)', 6]], blurb: 'Chest, shoulders and triceps; back and biceps; then legs. Run it once or twice through each week.', routines: [
       ['Push', [['Bench press', 4, 6], ['Overhead press', 3, 8], ['Incline dumbbell press', 3, 10], ['Lateral raise', 3, 15], ['Triceps pushdown', 3, 12]]],
       ['Pull', [['Deadlift', 2, 5], ['Pull-up', 3, 8], ['Seated cable row', 3, 10], ['Face pull', 3, 15], ['Dumbbell curl', 3, 12]]],
       ['Legs', [['Squat', 4, 6], ['Romanian deadlift', 3, 8], ['Leg press', 3, 12], ['Leg curl', 3, 12], ['Calf raise', 4, 15]]],
     ] },
-    { id: 'ul', name: 'Upper / Lower', days: '4 days a week', blurb: 'Two upper-body days and two lower-body days. A heavier day and a lighter day for each.', routines: [
+    { id: 'ul', name: 'Upper / Lower', days: '4 days a week', splits: [['Upper / Lower (4 days)', 4]], blurb: 'Two upper-body days and two lower-body days. A heavier day and a lighter day for each.', routines: [
       ['Upper 1', [['Bench press', 4, 5], ['Barbell row', 4, 6], ['Overhead press', 3, 8], ['Lat pulldown', 3, 10], ['Barbell curl', 2, 10]]],
       ['Lower 1', [['Squat', 4, 5], ['Romanian deadlift', 3, 8], ['Leg press', 3, 10], ['Calf raise', 3, 15], ['Hanging leg raise', 3, 10]]],
       ['Upper 2', [['Incline dumbbell press', 3, 10], ['Pull-up', 3, 8], ['Dumbbell shoulder press', 3, 10], ['Seated cable row', 3, 12], ['Triceps pushdown', 3, 12]]],

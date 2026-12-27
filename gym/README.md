@@ -16,6 +16,11 @@ The first time, pick a starter program: **Full body** (3 days), **Push / Pull / 
 | **History** | A month calendar with a dot on each workout day, monthly totals (workouts, time, weight lifted) and every workout with its sets. Tap a day to see just that day. **Log a past workout** if you forgot to use the app. |
 | **Progress** | **Workouts per week** for the last 12 weeks against your goal, your **body weight** trend, and every exercise you've done with its best. Tap an exercise for its records, a chart of your estimated 1-rep max (or heaviest weight for high-rep work), and every time you did it. |
 
+## Splits: a different plan each week
+A **split** is a week's plan: how many days, and which routines in what order. Save as many as you like (say a 3-day, a 4-day and a 6-day one) under **Routines → Splits**. A routine can be in several splits.
+
+At the top of **Train**, pick the split for this week. **Up next** then goes through that split's routines in order, and your weekly goal becomes its number of days. On Monday it asks again (*New week: which split?*) and keeps last week's until you change it. Each week remembers its own split, so a 3-day week and a 6-day week are each measured against their own goal in the streak and the Progress chart. Adding a starter program also saves it as a split (Push / Pull / Legs gives a 3-day and a 6-day one).
+
 ## During a workout
 - Each set shows **what you did last time**. Empty boxes show grey numbers: the weight and reps the app suggests. Tick the box and the grey numbers are used, so a set you repeat is one tap.
 - **Progression nudge:** if you hit your goal reps on every set last time, it suggests a bit more weight (+5 lb, +10 lb for legs and deadlifts, +2.5 kg in kilograms). If not, it says to stay put.

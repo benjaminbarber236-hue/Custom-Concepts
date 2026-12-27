@@ -38,8 +38,9 @@
     const db = S.db, t = u.today();
     const cur = S.active();
     const next = S.nextRoutine();
-    const goal = db.settings.weekGoal || 3;
     const wk = u.weekStart(t);
+    const goal = S.goalFor(wk);
+    const sp = S.activeSplit();
     const fin = S.finished();
     const thisWeek = fin.filter((w) => w.date >= wk);
     const streak = S.weekStreak();
@@ -47,7 +48,9 @@
     const bw = db.body.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
     const lb = db.settings.lastBackup;
     const needBackup = !L.DEMO && S.mode === 'local' && fin.length > 5 && (!lb || u.daysBetween(lb.slice(0, 10), t) > 30);
-    const others = db.routines.filter((r) => r !== next);
+    // Other routines to start instead: this split's first, then the rest.
+    const inSplit = S.splitRoutines(sp);
+    const others = inSplit.filter((r) => r !== next).concat(db.routines.filter((r) => r !== next && !inSplit.includes(r)));
 
     return `
       <header class="page-head today-head">
@@ -58,12 +61,18 @@
       ${L.DEMO ? `<p class="card notice small">Demo with 8 weeks of sample workouts. Try anything; nothing is saved.</p>` : ''}
       ${needBackup ? `<section class="card notice"><p><b>Save a backup.</b> Your log lives only on this phone. Keep a copy somewhere safe.</p><div class="row"><button class="btn primary sm" data-act="backup">Save backup</button></div></section>` : ''}
 
+      ${!cur && db.splits.length ? `<section class="card split-pick">
+          <div class="row"><h2>${S.pickedThisWeek() ? 'Split this week' : 'New week: which split?'}</h2><a href="#/routines" class="count">Splits</a></div>
+          <div class="equip split-seg" role="group" aria-label="Split this week">${db.splits.map((x) => `<button class="${sp && sp.id === x.id ? 'on' : ''}" data-act="split-use" data-id="${x.id}" aria-pressed="${!!(sp && sp.id === x.id)}">${esc(x.name)}</button>`).join('')}</div>
+          ${sp ? `<p class="muted small">${u.plural(sp.days, 'day')} a week: ${esc(S.splitRoutines(sp).map((r) => r.name).join(' → ') || 'no routines in it yet')}</p>` : ''}
+        </section>` : !cur && db.routines.length >= 2 ? `<section class="card split-pick"><p class="small">Going 3 days one week and 6 the next? Save a <b>split</b> for each and pick one every week.</p><div class="row"><a href="#/routines" class="btn sm">Make splits</a></div></section>` : ''}
+
       ${cur ? `<a href="#/workout" class="card live-card">
           <span class="live-dot" aria-hidden="true"></span>
           <span class="grow"><b class="block">${esc(cur.name)}</b><small class="muted">Started ${esc(timeOf(cur.start))} · <span data-elapsed="${esc(cur.start)}">${clock((Date.now() - new Date(cur.start)) / 1000)}</span> · ${u.plural(cur.entries.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0), 'set')} done</small></span>
           <span class="btn primary sm">Resume</span>
         </a>` : next ? `<section class="card up-next">
-          <p class="eyebrow">Up next</p>
+          <p class="eyebrow">Up next${sp && inSplit.includes(next) ? ` · ${esc(sp.name)}` : ''}</p>
           <h2 class="mid">${esc(next.name)}</h2>
           <ul class="ex-mini">${next.items.map((it) => `<li><span>${esc(exLabel({ ex: it.ex, v: it.v }))}</span><small class="muted">${it.sets} × ${it.reps}</small></li>`).join('')}</ul>
           <button class="btn primary big" data-act="start" data-id="${next.id}">${icon('play')} Start ${esc(next.name)}</button>
@@ -242,8 +251,17 @@
 
   // ================= Routines =================
   function viewRoutines() {
-    const db = S.db;
+    const db = S.db, sp = S.activeSplit();
     return `${head('Routines', db.routines.length ? `${u.plural(db.routines.length, 'routine')}, done in turn` : 'Your workouts, ready to start', `<button class="btn sm primary" data-act="routine-new">${icon('plus')} New</button>`)}
+      <section class="sec">
+        <div class="sec-head"><h2>Splits</h2><button class="count link" data-act="split-new">${icon('plus', 'sm')} New split</button></div>
+        ${db.splits.length ? db.splits.map((x) => { const rs = S.splitRoutines(x), on = sp && sp.id === x.id; return `<section class="card rcard split-card ${on ? 'on' : ''}">
+            <div class="row"><a href="#/split/${x.id}" class="grow"><b class="block">${esc(x.name)}</b><small class="muted">${u.plural(x.days, 'day')} a week · ${u.plural(rs.length, 'routine')}</small></a>${on ? `<span class="pill on-pill">${icon('check', 'sm')} This week</span>` : ''}</div>
+            ${rs.length ? `<p class="small split-order">${rs.map((r) => esc(r.name)).join(' <span class="muted">→</span> ')}</p>` : ''}
+            <div class="actions">${on ? '' : `<button class="btn primary sm" data-act="split-use" data-id="${x.id}">Use this week</button>`}<a href="#/split/${x.id}" class="btn sm">Edit</a></div>
+          </section>`; }).join('') : `<div class="empty slim">A split is a week's plan: how many days, and which routines in what order. Make one for 3 days, one for 4, one for 6, then pick the one that fits each week.</div>`}
+      </section>
+      <div class="sec-head"><h2>All routines</h2></div>
       ${db.routines.length ? db.routines.map((r, i) => `<section class="card rcard">
           <div class="row"><a href="#/routine/${r.id}" class="grow"><b class="block">${esc(r.name)}</b><small class="muted">${u.plural(r.items.length, 'exercise')} · ${u.plural(r.items.reduce((n, it) => n + (+it.sets || 0), 0), 'set')}${lastDone(r)}</small></a>
             <span class="row move"><button class="icon-btn sm" data-act="routine-move" data-id="${r.id}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">${icon('up')}</button><button class="icon-btn sm" data-act="routine-move" data-id="${r.id}" data-d="1" ${i === db.routines.length - 1 ? 'disabled' : ''} aria-label="Move down">${icon('down')}</button></span></div>
@@ -279,6 +297,31 @@
       </div>`;
   }
 
+  function viewSplit(id) {
+    const x = S.find('splits', id);
+    if (!x) return `<a href="#/routines" class="back">${icon('left')} Routines</a><div class="empty">That split was deleted.</div>`;
+    const rs = S.splitRoutines(x), on = S.db.settings.split === x.id;
+    const rest = S.db.routines.filter((r) => !x.routines.includes(r.id));
+    return `<a href="#/routines" class="back">${icon('left')} Routines</a>
+      <header class="page-head"><div><button class="title-btn" data-act="split-rename" data-id="${x.id}"><h1>${esc(x.name)}</h1></button><p class="muted">Tap the name to rename. Up next goes through these routines in order, then starts over.</p></div></header>
+      <section class="card sec"><h2>Days a week</h2>
+        <div class="seg">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<label><input type="radio" name="days" value="${n}" ${x.days === n ? 'checked' : ''} data-act="split-days" data-id="${x.id}"><span>${n}</span></label>`).join('')}</div>
+        <p class="muted small">Your weekly goal in the weeks you pick this split.</p></section>
+      <section class="sec">
+        <div class="sec-head"><h2>Routines, in order</h2><span class="count">${rs.length}</span></div>
+        ${rs.length ? `<div class="card list">${rs.map((r, i) => `<div class="list-row">
+            <a href="#/routine/${r.id}" class="grow"><span class="block"><b>${i + 1}.</b> ${esc(r.name)}</span><small class="muted">${u.plural(r.items.length, 'exercise')}</small></a>
+            <span class="row move"><button class="icon-btn sm" data-act="split-move" data-id="${x.id}" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">${icon('up')}</button><button class="icon-btn sm" data-act="split-move" data-id="${x.id}" data-i="${i}" data-d="1" ${i === rs.length - 1 ? 'disabled' : ''} aria-label="Move down">${icon('down')}</button><button class="icon-btn sm" data-act="split-drop" data-id="${x.id}" data-r="${r.id}" aria-label="Take out of this split">${icon('x')}</button></span>
+          </div>`).join('')}</div>` : `<div class="empty slim">Add the routines this split goes through.</div>`}
+        ${rest.length ? `<p class="muted small">Tap to add:</p><div class="chips add-chips">${rest.map((r) => `<button data-act="split-add" data-id="${x.id}" data-r="${r.id}">${icon('plus', 'sm')} ${esc(r.name)}</button>`).join('')}</div>` : ''}
+        <button class="link small" data-act="split-routine-new" data-id="${x.id}">Make a new routine for this split</button>
+      </section>
+      <div class="actions w-actions">
+        ${on ? `<p class="center small muted">${icon('check', 'sm')} This is your split this week.</p>` : `<button class="btn primary big" data-act="split-use" data-id="${x.id}">Use this week</button>`}
+        <button class="btn ghost danger" data-act="split-del" data-id="${x.id}">Delete split</button>
+      </div>`;
+  }
+
   // ================= History =================
   function viewHistory() {
     const fin = S.finished();
@@ -302,9 +345,9 @@
 
   // ================= Progress =================
   function viewProgress() {
-    const db = S.db, t = u.today(), goal = db.settings.weekGoal || 3;
+    const db = S.db, t = u.today(), goal = S.goalFor(u.weekStart(t));
     const wk0 = u.weekStart(t);
-    const weeks = Array.from({ length: 12 }, (_, i) => u.addDays(wk0, -7 * (11 - i))).map((d) => ({ d, n: S.weekCount(d) }));
+    const weeks = Array.from({ length: 12 }, (_, i) => u.addDays(wk0, -7 * (11 - i))).map((d) => ({ d, n: S.weekCount(d), g: S.goalFor(d) }));
     const body = db.body.slice().sort((a, b) => a.date.localeCompare(b.date));
     const used = new Map();
     S.finished().forEach((w) => w.entries.forEach((e) => { if (!used.has(e.ex)) used.set(e.ex, w.date); }));
@@ -315,8 +358,8 @@
     return `${head('Progress')}
       <section class="card sec">
         <div class="row"><h2>Workouts per week</h2><span class="count">goal ${goal}</span></div>
-        ${barChart(weeks.map((w) => ({ x: w.d, y: w.n, tip: `Week of ${u.fmt(w.d, { month: 'short', day: 'numeric' })}: ${u.plural(w.n, 'workout')}` })), goal)}
-        <p class="muted small">Last 12 weeks. ${weeks.filter((w) => w.n >= goal).length} of 12 met your goal of ${goal}.</p>
+        ${barChart(weeks.map((w) => ({ x: w.d, y: w.n, goal: w.g, tip: `Week of ${u.fmt(w.d, { month: 'short', day: 'numeric' })}: ${w.n} of ${w.g} workouts` })), goal)}
+        <p class="muted small">Last 12 weeks. ${weeks.filter((w) => w.n >= w.g).length} of 12 met that week's goal${weeks.some((w) => w.g !== goal) ? ' (each week counts against the split picked for it)' : ` of ${goal}`}.</p>
       </section>
 
       <section class="card sec">
@@ -417,7 +460,7 @@
       ${ticks.map((v) => `<line class="grid" x1="${PAD.l}" x2="${W - PAD.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="axis" x="${PAD.l - 6}" y="${Y(v) + 3.5}" text-anchor="end">${v}</text>`).join('')}
       ${pts.map((p, i) => {
         const x = PAD.l + i * bw + 1, w = bw - 2, top = Y(p.y), base = Y(0), r = Math.min(4, w / 2, base - top);
-        const shape = p.y ? `<path class="bar-mark ${p.y >= goal ? 'met' : ''}" d="M${x} ${base}V${top + r}Q${x} ${top} ${x + r} ${top}H${x + w - r}Q${x + w} ${top} ${x + w} ${top + r}V${base}Z"/>` : '';
+        const shape = p.y ? `<path class="bar-mark ${p.y >= (p.goal || goal) ? 'met' : ''}" d="M${x} ${base}V${top + r}Q${x} ${top} ${x + r} ${top}H${x + w - r}Q${x + w} ${top} ${x + w} ${top + r}V${base}Z"/>` : '';
         return `${shape}<rect class="hit" x="${x}" y="${PAD.t}" width="${w}" height="${base - PAD.t}" data-tip="${esc(p.tip)}"/>${i % 3 === 0 || i === pts.length - 1 ? `<text class="axis" x="${x + w / 2}" y="${H - 6}" text-anchor="middle">${esc(i === pts.length - 1 ? 'This wk' : u.fmt(p.x, { month: 'short', day: 'numeric' }))}</text>` : ''}`;
       }).join('')}
       <line class="goal-line" x1="${PAD.l}" x2="${W - PAD.r}" y1="${Y(goal)}" y2="${Y(goal)}"/><text class="goal-label" x="${W - PAD.r}" y="${Y(goal) - 5}" text-anchor="end">goal</text>
@@ -610,7 +653,8 @@
     return `<a href="#/train" class="back">${icon('left')} Train</a>
       ${head('Settings')}
       <section class="card sec"><h2>Weights in</h2>${seg('unit', [['lb', 'Pounds (lb)'], ['kg', 'Kilograms (kg)']], s.unit)}</section>
-      <section class="card sec"><h2>Workouts a week (goal)</h2>${seg('weekGoal', [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], s.weekGoal)}</section>
+      <section class="card sec"><h2>Workouts a week (goal)</h2>${seg('weekGoal', [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], s.weekGoal)}
+        ${S.activeSplit() ? `<p class="muted small">This week your split <b class="ink">${esc(S.activeSplit().name)}</b> sets the goal: ${S.activeSplit().days} a week. This number is used in weeks with no split.</p>` : ''}</section>
       <section class="card sec"><h2>Rest timer after each set</h2>${seg('rest', [[0, 'Off'], [60, '1:00'], [90, '1:30'], [120, '2:00'], [180, '3:00']], s.rest)}
         <p class="muted small">Starts when you tick a set, with a beep and buzz when it's time to go again. Keep the screen on for the sound.</p></section>
       <section class="card sec"><h2>Look</h2>${seg('theme', [['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], th)}</section>
@@ -706,7 +750,7 @@
     },
     'routine-rename'(el) { const r = S.find('routines', el.dataset.id); textSheet('Rename routine', 'Name', r.name, (v) => { r.name = v; S.save(); }); },
     'routine-move'(el) { const list = S.db.routines, i = list.findIndex((r) => r.id === el.dataset.id), j = i + +el.dataset.d; if (j < 0 || j >= list.length) return; [list[i].n, list[j].n] = [list[j].n, list[i].n]; list.sort((a, b) => a.n - b.n); S.save(); render(); },
-    async 'routine-del'(el) { const r = S.find('routines', el.dataset.id); if (!(await u.confirm(`Delete the routine “${r.name}”? Past workouts stay in History.`))) return; S.remove('routines', r.id); go('#/routines'); },
+    async 'routine-del'(el) { const r = S.find('routines', el.dataset.id); if (!(await u.confirm(`Delete the routine “${r.name}”? Past workouts stay in History.`))) return; S.db.splits.forEach((x) => { x.routines = x.routines.filter((id) => id !== r.id); }); S.remove('routines', r.id); go('#/routines'); },
     'ritem-add'(el) { const r = S.find('routines', el.dataset.id); pickExercise('Add to ' + r.name, (x) => { r.items.push({ ex: x.id, sets: 3, reps: x.kind === 'time' ? 20 : 10 }); S.save(); render(); }); },
     'ritem-v'(el) { const it = S.find('routines', el.dataset.id).items[+el.dataset.i]; it.v = el.dataset.v; S.save(); render(); },
     'ritem-del'(el) { const r = S.find('routines', el.dataset.id); r.items.splice(+el.dataset.i, 1); S.save(); render(); },
@@ -714,6 +758,38 @@
     'ritem-sets'(el) { const it = S.find('routines', el.dataset.id).items[+el.dataset.i]; it.sets = Math.max(1, Math.min(10, it.sets + +el.dataset.d)); S.save(); render(); },
     'ritem-reps'(el) { const it = S.find('routines', el.dataset.id).items[+el.dataset.i]; it.reps = Math.max(1, Math.min(300, it.reps + +el.dataset.d)); S.save(); render(); },
     program(el) { programSheet(el.dataset.id); },
+    'split-use'(el) { const x = S.find('splits', el.dataset.id); if (!x) return; S.useSplit(x.id); render(); u.toast(`This week: ${x.name}, ${u.plural(x.days, 'day')}`); },
+    'split-new'() {
+      u.sheet({ title: 'New split', submit: 'Make split', body: `<label class="field"><span>Name</span><input name="name" autofocus placeholder="e.g. 4-day upper / lower"></label>
+        <fieldset class="field"><legend>Days a week</legend><div class="seg">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<label><input type="radio" name="days" value="${n}" ${n === 3 ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></fieldset>
+        ${S.db.routines.length ? `<fieldset class="field"><legend>Routines in it <em>(in the order you tick them; change it later)</em></legend><div class="eq-pick">${S.db.routines.map((r) => `<label><input type="checkbox" name="r" value="${r.id}"><span>${esc(r.name)}</span></label>`).join('')}</div></fieldset>` : ''}`,
+        onMount(form) { const order = []; form.querySelectorAll('[name=r]').forEach((c) => c.addEventListener('change', () => { const i = order.indexOf(c.value); if (c.checked && i < 0) order.push(c.value); if (!c.checked && i >= 0) order.splice(i, 1); })); form._order = order; },
+        onSubmit(fd, form) {
+          const days = Number(fd.get('days')) || 3;
+          const name = (fd.get('name') || '').trim() || `${days}-day split`;
+          const x = S.add('splits', { name, days, routines: (form._order || []).slice() });
+          if (!S.activeSplit()) S.useSplit(x.id);
+          go('#/split/' + x.id);
+        } });
+    },
+    'split-rename'(el) { const x = S.find('splits', el.dataset.id); textSheet('Rename split', 'Name', x.name, (v) => { x.name = v; S.save(); }); },
+    'split-days'(el) { const x = S.find('splits', el.dataset.id); x.days = Number(el.value); S.save(); render(); },
+    'split-add'(el) { const x = S.find('splits', el.dataset.id); if (!x.routines.includes(el.dataset.r)) x.routines.push(el.dataset.r); S.save(); render(); },
+    'split-drop'(el) { const x = S.find('splits', el.dataset.id); x.routines = x.routines.filter((id) => id !== el.dataset.r); S.save(); render(); },
+    'split-move'(el) {
+      const x = S.find('splits', el.dataset.id), live = S.splitRoutines(x).map((r) => r.id), i = +el.dataset.i, j = i + +el.dataset.d;
+      if (j < 0 || j >= live.length) return; [live[i], live[j]] = [live[j], live[i]]; x.routines = live; S.save(); render();
+    },
+    'split-routine-new'(el) {
+      const x = S.find('splits', el.dataset.id);
+      textSheet('New routine', 'Name', '', (v) => { const r = S.add('routines', { name: v, notes: '', items: [] }); x.routines.push(r.id); S.save(); go('#/routine/' + r.id); setTimeout(() => act['ritem-add']({ dataset: { id: r.id } }), 80); });
+    },
+    async 'split-del'(el) {
+      const x = S.find('splits', el.dataset.id);
+      if (!(await u.confirm(`Delete the split “${x.name}”? Its routines stay.`))) return;
+      if (S.db.settings.split === x.id) S.db.settings.split = '';
+      S.remove('splits', x.id); go('#/routines');
+    },
     month(el) { histMonth = u.shiftMonth(histMonth, +el.dataset.d); histDay = ''; render(); },
     day(el) { histDay = el.dataset.d === histDay ? '' : el.dataset.d; render(); },
     'bw-new'() { bodySheet(); },
@@ -788,7 +864,7 @@
     const [, view = 'train', id] = route.split('/');
     const views = {
       train: viewTrain, routines: viewRoutines, history: viewHistory, progress: viewProgress, settings: viewSettings,
-      workout: () => viewWorkout(id), routine: () => viewRoutine(id), exercise: () => viewExercise(id),
+      workout: () => viewWorkout(id), routine: () => viewRoutine(id), split: () => viewSplit(id), exercise: () => viewExercise(id),
     };
     const y = window.scrollY;
     const starting = S.loaded && S.mode !== 'signin' && !S.db.settings.started && !S.db.workouts.length && !S.db.routines.length;
@@ -796,7 +872,7 @@
     if (render.last === route) window.scrollTo(0, y); else window.scrollTo(0, 0);
     render.last = route;
     const fromW = id && view === 'workout' && S.find('workouts', id) && !S.find('workouts', id).active;
-    const tab = { settings: 'train', workout: fromW ? 'history' : 'train', routine: 'routines', exercise: 'progress' }[view] || view;
+    const tab = { settings: 'train', workout: fromW ? 'history' : 'train', routine: 'routines', split: 'routines', exercise: 'progress' }[view] || view;
     const bar = document.getElementById('tabbar');
     bar.hidden = S.mode === 'signin' || !S.loaded || starting;
     const live = S.loaded && S.mode !== 'signin' && S.active();

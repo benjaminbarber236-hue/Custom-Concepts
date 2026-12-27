@@ -5,7 +5,7 @@
 (function () {
   const KEY = 'gym-v1';
   const u = L.u, P = L.programs;
-  const COLLS = ['exercises', 'routines', 'workouts', 'body'];
+  const COLLS = ['exercises', 'routines', 'workouts', 'body', 'splits'];
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   function fresh() {
@@ -15,7 +15,9 @@
       routines: [],  // { id, n, name, notes, items: [{ ex, sets, reps, v }] }  v: preferred equipment
       workouts: [],  // { id, date, start, end, active, routine, name, notes, entries: [{ ex, v, note, sets: [{ w, r, d, done, warm }] }] }
       body: [],      // { id, date, weight }
-      settings: { unit: 'lb', theme: '', rest: 90, weekGoal: 3, started: false, lastBackup: null },
+      splits: [],    // { id, n, name, days, routines: [routine ids, in order] }  a week's plan, e.g. 3-day or 6-day
+      settings: { unit: 'lb', theme: '', rest: 90, weekGoal: 3, started: false, lastBackup: null, split: '', weekPlan: {} },
+      // split: the split in use now. weekPlan: week start (Monday) -> split id picked for that week.
     };
   }
   const blank = () => Object.assign(fresh(), { exercises: [] });
@@ -27,6 +29,8 @@
     d.exercises.forEach((x, i) => { if (x.n == null) x.n = i; if (!Array.isArray(x.equip)) x.equip = (P.EQUIP_BY_NAME[x.name] || []).slice(); });
     d.routines.forEach((x, i) => { if (x.n == null) x.n = i; if (!Array.isArray(x.items)) x.items = []; });
     d.workouts.forEach((w) => { if (!Array.isArray(w.entries)) w.entries = []; });
+    d.splits.forEach((x, i) => { if (x.n == null) x.n = i; if (!Array.isArray(x.routines)) x.routines = []; });
+    if (!d.settings.weekPlan || typeof d.settings.weekPlan !== 'object') d.settings.weekPlan = {};
     return d;
   }
 
@@ -58,7 +62,7 @@
     for (const c of COLLS) for (const x of db[c]) out[c + '/' + x.id] = JSON.stringify(x);
     return out;
   }
-  const sortColl = (c) => { if (c === 'exercises' || c === 'routines') db[c].sort((a, b) => (a.n || 0) - (b.n || 0)); };
+  const sortColl = (c) => { if (c === 'exercises' || c === 'routines' || c === 'splits') db[c].sort((a, b) => (a.n || 0) - (b.n || 0)); };
 
   // ---------- Cloud mode (Supabase, shared with Job Tracker and Cabins) ----------
   const SB = { url: 'https://zfdtnprrjhewdvepbovo.supabase.co', key: 'sb_publishable_gRPjEWbBBObRIwLcyvhvrw_Jo41UBPC' };
@@ -106,6 +110,7 @@
       cSynced[path] = JSON.stringify(m);
       db.version = m.version || 1;
       db.settings = Object.assign(fresh().settings, m.settings);
+      if (!db.settings.weekPlan || typeof db.settings.weekPlan !== 'object') db.settings.weekPlan = {};
       if (L.app && L.app.applyTheme) L.app.applyTheme();
       return;
     }
@@ -306,20 +311,42 @@
   const weekCount = (start) => { const end = u.addDays(start, 7); return finished().filter((w) => w.date >= start && w.date < end).length; };
   function weekStreak() {
     // Weeks in a row (before this one) that met the goal, plus this week if already met.
-    const goal = db.settings.weekGoal || 3;
     let wk = u.weekStart(u.today()), n = 0;
-    if (weekCount(wk) >= goal) n++;
-    for (;;) { wk = u.addDays(wk, -7); if (weekCount(wk) >= goal) n++; else break; }
+    if (weekCount(wk) >= goalFor(wk)) n++;
+    for (;;) { wk = u.addDays(wk, -7); if (weekCount(wk) >= goalFor(wk)) n++; else break; }
     return n;
   }
 
-  // The routine after the one done last, so routines rotate.
+  // ---------- Splits ----------
+  const activeSplit = () => db.splits.find((x) => x.id === db.settings.split) || null;
+  const splitRoutines = (sp) => (sp ? sp.routines.map((id) => db.routines.find((r) => r.id === id)).filter(Boolean) : []);
+  // Workouts wanted in a week: the split picked that week, else the split in use (this week on),
+  // else the goal in Settings.
+  function goalFor(wk) {
+    const plan = db.settings.weekPlan || {};
+    const id = wk in plan ? plan[wk] : wk >= u.weekStart(u.today()) ? db.settings.split : '';
+    const sp = id && db.splits.find((x) => x.id === id);
+    return sp ? sp.days : db.settings.weekGoal || 3;
+  }
+  function useSplit(id) {
+    db.settings.split = id || '';
+    const plan = Object.assign({}, db.settings.weekPlan);
+    plan[u.weekStart(u.today())] = id || '';
+    // Keep about a year of weeks.
+    db.settings.weekPlan = Object.fromEntries(Object.entries(plan).sort().slice(-60));
+    save();
+  }
+  const pickedThisWeek = () => u.weekStart(u.today()) in (db.settings.weekPlan || {});
+
+  // The routine after the one done last, so routines rotate: within this week's split if there is one.
   function nextRoutine() {
-    if (!db.routines.length) return null;
-    const last = finished().find((w) => w.routine && db.routines.some((r) => r.id === w.routine));
-    if (!last) return db.routines[0];
-    const i = db.routines.findIndex((r) => r.id === last.routine);
-    return db.routines[(i + 1) % db.routines.length];
+    const own = splitRoutines(activeSplit());
+    const list = own.length ? own : db.routines;
+    if (!list.length) return null;
+    const last = finished().find((w) => w.routine && list.some((r) => r.id === w.routine));
+    if (!last) return list[0];
+    const i = list.findIndex((r) => r.id === last.routine);
+    return list[(i + 1) % list.length];
   }
 
   // ---------- Workouts ----------
@@ -352,7 +379,7 @@
   // ---------- Generic ----------
   function add(list, item) {
     item.id = uid();
-    if (list === 'exercises' || list === 'routines') item.n = db[list].reduce((m, x) => Math.max(m, x.n || 0), -1) + 1;
+    if (list === 'exercises' || list === 'routines' || list === 'splits') item.n = db[list].reduce((m, x) => Math.max(m, x.n || 0), -1) + 1;
     db[list].push(item); save(); return item;
   }
   function remove(list, id) { const i = db[list].findIndex((x) => x.id === id); if (i < 0) return null; const [x] = db[list].splice(i, 1); save(); return { item: x, index: i }; }
@@ -362,7 +389,11 @@
     const prog = P.PROGRAMS.find((p) => p.id === pid);
     if (!prog) return;
     const byName = (name) => db.exercises.find((x) => x.name.toLowerCase() === name.toLowerCase()) || add('exercises', { name, muscle: 'Other', kind: 'weight', notes: '' });
-    for (const [name, items] of prog.routines) add('routines', { name, notes: '', items: items.map(([ex, sets, reps]) => ({ ex: byName(ex).id, sets, reps })) });
+    const ids = prog.routines.map(([name, items]) => add('routines', { name, notes: '', items: items.map(([ex, sets, reps]) => ({ ex: byName(ex).id, sets, reps })) }).id);
+    // Each program also becomes one or more splits (PPL: 3 days, or twice through in 6).
+    const made = (prog.splits || []).map(([name, days]) => add('splits', { name, days, routines: ids.slice() }));
+    if (made.length && !activeSplit()) useSplit(made[0].id);
+    return made;
   }
   function begin(pid) { db.settings.started = true; if (pid) addProgram(pid); save(); }
 
@@ -381,7 +412,7 @@
   Object.assign(S, {
     db, uid, save, connect, signIn, signOut, useLocal, useCloud, canCloud,
     num, e1rm, exById, vOf, lastUsedV, finished, active, doneSets, workoutStats, lastTime, suggestion, fmtW, exHistory, records, prsIn,
-    weekCount, weekStreak, nextRoutine, blankSet, entryFor, startWorkout, finishWorkout, addProgram, begin,
+    weekCount, weekStreak, nextRoutine, activeSplit, splitRoutines, goalFor, useSplit, pickedThisWeek, blankSet, entryFor, startWorkout, finishWorkout, addProgram, begin,
     add, remove, restore, find, exportJSON, importJSON, reset, loadSample,
   });
   Object.defineProperty(S, 'db', { get: () => db, set: (v) => { db = v; }, configurable: true });
