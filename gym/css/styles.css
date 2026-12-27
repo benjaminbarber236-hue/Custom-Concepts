@@ -681,3 +681,13 @@ body:has(#restbar:not([hidden])) #toast { bottom: calc(env(safe-area-inset-botto
 .split-order { line-height: 1.6; }
 .add-chips { margin-top: 0; }
 .add-chips button { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+
+/* Workouts & exercises page */
+.lib-link { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+.lib-tabs { margin: 4px 0 14px; }
+.lib-tabs span { font-size: 0.86rem; }
+.lib-row { align-items: center; }
+.lib-row .member { text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 0; cursor: pointer; }
+.lib-row .del { color: var(--danger, #d9705a); }
+.lib-group[hidden], .lib-row[hidden] { display: none; }
+.lib-group + .lib-group { margin-top: 18px; }
