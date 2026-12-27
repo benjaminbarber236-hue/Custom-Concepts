@@ -56,3 +56,6 @@ h3{font:400 18px/1.1 "Titan One","Baloo 2",sans-serif;margin:0}
 .perks{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:8px}.perks>div{background:#dfe7fb;color:var(--ink);border-radius:16px;padding:8px 10px;display:flex;align-items:center;gap:9px}.perks>div.on{background:#fff}.perks>div>div{flex:1;display:grid;gap:3px}.perks b{font-size:16px;line-height:1.1}.perks small{font-size:14px;font-weight:600;line-height:1.15}.perks>div>.ic{width:30px;height:30px}
 .perks i{display:flex;gap:4px}.perks u{width:18px;height:7px;border-radius:4px;background:#b9c6e6}.perks u.on{background:var(--blue)}.perks button{width:46px;padding:0;font-size:22px;flex:none}
 @media(max-width:400px){.shape header h2{font-size:18px}.left{padding:6px 9px;font-size:14px}.seg{gap:6px}.seg button{padding:8px 4px}}
+.laws{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.laws button,.laws div{border-radius:14px;padding:9px 11px;text-align:left;display:grid;gap:3px;align-content:start;background:#e8eefc;line-height:1.15}.laws button.go{background:var(--gold)}.laws .done{background:#bdf0c6}.laws small{font-size:14px;font-weight:600}.laws>div:not(.done){opacity:.6}
+#sheet .seg{margin-top:0}
+#res small{font-size:14px;color:#1b7a3a;margin-left:2px}

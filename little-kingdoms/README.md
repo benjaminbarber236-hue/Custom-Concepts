@@ -1,10 +1,12 @@
 # Little Kingdoms
 
-A real-time strategy game on a bright cartoon island. Swipe to gather, tap to build, drag to conquer. One player against one to five computer kingdoms, on four map sizes; capture every rival castle, or raise a Wonder and hold it, to win.
+A real-time strategy game on a bright cartoon island, made of a few choices that matter. One player against one to five computer kingdoms, on four map sizes. Win by capturing every rival castle, or by ruling two thirds of the lands for a minute.
 
-The strategy: knights beat riders, riders beat archers, archers beat knights, and catapults break walls. Attacking from several sides hits harder. Armies eat wheat. Matching buildings side by side help each other, and some lands have a special trait. Scrolls buy laws on three paths, and each rival has a temper, a price for a truce, and a habit of training against what you mass.
-
-Plain HTML, CSS and JavaScript, no build step. Open `index.html`. The game saves in the browser every few seconds.
+- Wheat, wood and gold gather themselves. A land under attack makes nothing.
+- A village has room for 3 buildings, a town 5, a city 7, so each land needs a purpose.
+- Knights beat riders, riders beat archers, archers beat knights, and catapults break walls. Extra sides make an attack stronger.
+- Three laws at most in a match, out of six.
+- Rivals show an arrow before they strike. If you reinforce in time they back down.
 
 Before a match everyone gets 10, 15 or 20 battle points to spend on stronger soldiers, richer resources or a better starting layout. `PERKS` lists what points buy and `STYLES` the ready-made kingdoms, which rivals also choose from. `SIZES` holds the maps.
 
