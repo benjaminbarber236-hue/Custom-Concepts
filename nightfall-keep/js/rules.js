@@ -14,6 +14,19 @@ const G = (() => {
   // battle points: every soldier has strength, defense and one thing of its own
   const PERKS = { base: { farm: 'Farms', wall: 'Walls', coin: 'Start gold' } };
   for (const u in UNITS) if (!UNITS[u].hero) PERKS[u] = { str: 'Strength', def: 'Defense', x: UNITS[u].x };
+  // what each soldier carries: the first is the standard kit, the second trades something for something else
+  const GEAR = {
+    k: { sword: { name: 'Sword', d: 'Good shield. Steady.' }, axe: { name: 'Axe', d: 'Hits harder and two at once. No shield.', hp: .84, dmg: 1.22, sweep: 1 } },
+    a: { bow: { name: 'Bow', d: 'Quick shots, long reach.' }, cross: { name: 'Crossbow', d: 'Slow, heavy bolts go through armor.', cd: 1.9, dmg: 1.95, range: .88, pierce: 1 } },
+    r: { lance: { name: 'Lance', d: 'Big first hit when charging.', lance: 2.2 }, sabre: { name: 'Sword', d: 'Faster strikes in a long fight.', cd: .8 } },
+    c: { stone: { name: 'Stones', d: 'Smash groups.' }, pots: { name: 'Fire pots', d: 'Weaker hit, but monsters keep burning.', dmg: .62, burn: 4 } },
+    p: { star: { name: 'Stars', d: 'Strong magic.' }, frost: { name: 'Frost', d: 'Slows what she hits.', dmg: .95, chill: 2.2 }, heal: { name: 'Healing', d: 'Heals soldiers near her.', dmg: .7, heal: 3.2 } },
+  };
+  const FORMS = {
+    bow: [{ name: 'Giant crossbow', d: 'Very far, very strong, slow.', dmg: 2.7, cd: 2.4, range: 1.5, pierce: 1 }, { name: 'Fire arrows', d: 'Its arrows burn.', dmg: .85, burn: 3 }],
+    rock: [{ name: 'Huge boulders', d: 'Hits a wider area.', dmg: 1.15, splash: 1.45 }, { name: 'Quick stones', d: 'Throws twice as fast.', dmg: .58, cd: .45 }],
+    ice: [{ name: 'Deep freeze', d: 'Slows even more.', slow: .72, range: .4 }, { name: 'Lightning', d: 'Slows less, but strikes monsters.', slow: 1.35, dmg: 15, cd: 1.3 }],
+  };
   const BUILD = {
     farm: { name: 'Farm', cost: 30, hp: 70, d: 'Gold every morning. Double on dark soil.' },
     mine: { name: 'Mine', cost: 45, hp: 110, on: GOLD, d: 'Lots of gold. Only on gold rocks.' },
@@ -85,13 +98,14 @@ const G = (() => {
   const spent = P => Object.values(P).reduce((a, o) => a + Object.values(o).reduce((x, y) => x + y, 0), 0);
   function newGame(o = {}) {
     const size = SIZES[o.size] ? o.size : 'small', Z = SIZES[size], n = Z.n; let m, s, tries = 0;
-    do { m = island(n, Z.beaches); if (!m) continue; s = { v: 1, size, level: LEVEL[o.level] ? o.level : 'normal', n, c: n >> 1, t: m.t, shape: m.shape, beaches: m.B, nights: Z.nights, night: 1, phase: 'day', gold: 0, castle: 600, b: {}, perks: JSON.parse(JSON.stringify(o.perks || preset(o.points || 15))), points: o.points || 15, boons: [], offer: null, sq: {}, men: [], foes: [], shots: [], fx: [], id: 1, fire: 0, horn: 0, horned: 0, over: null, stat: { kills: 0, built: 0, trained: 0, lost: 0 } }; if (m.B.every(b => toward(s, 'castle')[b.y * n + b.x] < 1e9 && Math.hypot(b.x - s.c, b.y - s.c) > 5)) break; s = null; } while (++tries < 200);
+    do { m = island(n, Z.beaches); if (!m) continue; s = { v: 1, size, level: LEVEL[o.level] ? o.level : 'normal', n, c: n >> 1, t: m.t, shape: m.shape, beaches: m.B, nights: Z.nights, night: 1, phase: 'day', gold: 0, castle: 600, b: {}, perks: JSON.parse(JSON.stringify(o.perks || preset(o.points || 15))), points: o.points || 15, gear: { ...o.gear }, boons: [], offer: null, sq: {}, men: [], foes: [], shots: [], fx: [], id: 1, fire: 0, horn: 0, horned: 0, over: null, stat: { kills: 0, built: 0, trained: 0, lost: 0 } }; if (m.B.every(b => toward(s, 'castle')[b.y * n + b.x] < 1e9 && Math.hypot(b.x - s.c, b.y - s.c) > 5)) break; s = null; } while (++tries < 200);
     s.gold = 140 + 30 * p(s, 'base', 'coin'); for (const [u, a, b] of [['k', -2, 2], ['a', 0, 2.6], ['r', 2, 2], ['c', 2.6, 0], ['p', -.6, 2.2]]) s.sq[u] = spot(s, s.c + a, s.c + b);
     for (let i = 0; i < 3; i++) enlist(s, 'k'); for (let i = 0; i < 2; i++) enlist(s, 'a'); enlist(s, 'p'); s.wave = plan(s); return s;
   }
   const p = (s, u, k) => s.perks[u]?.[k] || 0, has = (s, b) => s.boons.includes(b);
   function spot(s, x, y) { let b = null, v = 1e9; for (let i = 0; i < s.t.length; i++) if (open(s.t[i])) { const X = i % s.n, Y = (i - X) / s.n, d = Math.hypot(X - x, Y - y); if (d < v && !inCastle(s, X, Y)) { v = d; b = { x: X, y: Y }; } } return b; }
-  function stats(s, u) { const U = UNITS[u], x = p(s, u, 'x'), h = U.hero ? 1 + .07 * (s.night - 1) : 1; return { hp: U.hp * h * (1 + .25 * p(s, u, 'def')), dmg: U.dmg * h * (1 + .22 * p(s, u, 'str')), cd: U.cd, spd: U.spd * (u === 'r' ? 1 + .2 * x : 1), charge: u === 'r' ? 1 + .12 * x : 1, range: U.range + (u === 'a' ? .6 * x + (has(s, 'eagle') ? .8 : 0) : u === 'c' ? .9 * x : 0), guard: U.guard, splash: U.splash, block: u === 'k' ? .25 * x : 0 }; }
+  const gear = (s, u) => GEAR[u][s.gear?.[u]] || Object.values(GEAR[u])[0];
+  function stats(s, u) { const U = UNITS[u], W = gear(s, u), x = p(s, u, 'x'), h = U.hero ? 1 + .07 * (s.night - 1) : 1; return { W, hp: U.hp * h * (W.hp || 1) * (1 + .25 * p(s, u, 'def')), dmg: U.dmg * h * (W.dmg || 1) * (1 + .22 * p(s, u, 'str')), cd: U.cd * (W.cd || 1), spd: U.spd * (u === 'r' ? 1 + .2 * x : 1), charge: u === 'r' ? 1 + .12 * x : 1, range: U.range * (W.range || 1) + (u === 'a' ? .6 * x + (has(s, 'eagle') ? .8 : 0) : u === 'c' ? .9 * x : 0), guard: U.guard, splash: U.splash, block: u === 'k' ? .25 * x * (W.sweep ? .5 : 1) : 0 }; }
   const cap = s => 10 + Object.values(s.b).reduce((a, b) => a + (b.k === 'house' ? 5 * b.lv : 0), 0);
   const crowd = s => s.men.filter(m => m.u !== 'p').length;
   function enlist(s, u) { s.men.push({ id: s.id++, u, x: s.c + (Math.random() - .5) * 1.5, y: s.c + 1.6 + Math.random() * .5, hp: stats(s, u).hp, cd: Math.random() * .5 }); }
@@ -105,12 +119,12 @@ const G = (() => {
   const can = (s, k, i) => fits(s, k, i) && s.gold >= BUILD[k].cost;
   function build(s, k, i) { if (!can(s, k, i)) return false; s.gold -= BUILD[k].cost; const b = s.b[i] = { k, lv: 1, cd: 0, fresh: 1 }; b.hp = maxHp(s, b); s.stat.built++; stale(s); return true; }
   const upCost = b => b.lv > 2 ? 0 : Math.round(BUILD[b.k].cost * (b.k === 'wall' ? [1.6, 3][b.lv - 1] : [1.3, 2.2][b.lv - 1]));
-  function upgrade(s, i) { const b = s.b[i], c = b && upCost(b); if (!c || s.gold < c || s.phase !== 'day') return false; s.gold -= c; b.lv++; b.hp = maxHp(s, b); stale(s); return true; }
+  function upgrade(s, i, form) { const b = s.b[i], c = b && upCost(b); if (!c || s.gold < c || s.phase !== 'day') return false; if (b.lv === 2 && FORMS[b.k] && form !== undefined) b.f = form ? 1 : 0; s.gold -= c; b.lv++; b.hp = maxHp(s, b); stale(s); return true; }
   const refund = b => { let c = BUILD[b.k].cost; for (let l = 1; l < b.lv; l++) c += upCost({ k: b.k, lv: l }); return b.fresh === undefined ? Math.floor(c * .6) : c; };
   function remove(s, i) { const b = s.b[i]; if (!b || s.phase !== 'day') return false; s.gold += refund(b); delete s.b[i]; stale(s); return true; }
   const pays = (s, i) => { const b = s.b[i], g = has(s, 'harvest') ? 1.5 : 1, l = [1, 1.8, 2.9][b.lv - 1]; return Math.round((b.k === 'farm' ? (7 + p(s, 'base', 'farm')) * (s.t[i] === SOIL ? 2 : 1) : b.k === 'mine' ? 20 : 0) * l * g); };
   const income = s => 25 + Object.keys(s.b).reduce((a, i) => a + pays(s, i), 0);
-  const gun = (s, i) => { const b = s.b[i], B = BUILD[b.k], hill = s.t[i] === HILL ? 1 : 0; return { dmg: (B.dmg || 0) * [1, 1.8, 3][b.lv - 1], cd: B.cd, range: B.range + hill + (b.k === 'ice' ? .4 * (b.lv - 1) : 0) + (b.k === 'bow' && has(s, 'eagle') ? .8 : 0), splash: B.splash, slow: [.55, .45, .35][b.lv - 1] }; };
+  const gun = (s, i) => { const b = s.b[i], B = BUILD[b.k], F = b.lv > 2 && FORMS[b.k]?.[b.f] || {}, hill = s.t[i] === HILL ? 1 : 0, zap = b.k === 'ice' && F.dmg; return { dmg: zap ? F.dmg * grow(s) : (B.dmg || 0) * [1, 1.8, 3][b.lv - 1] * (F.dmg || 1), cd: zap ? F.cd : B.cd * (F.cd || 1), range: B.range + hill + (F.range || 0) + (b.k === 'ice' ? .4 * (b.lv - 1) : 0) + (b.k === 'bow' && has(s, 'eagle') ? .8 : 0), splash: B.splash * (F.splash || 1), slow: [.55, .45, .35][b.lv - 1] * (F.slow || 1), pierce: F.pierce, burn: F.burn, zap }; };
 
   /* ---------- the monsters ---------- */
   const DEBUT = { goblin: 1, wolf: 2, sling: 3, shell: 4, bomber: 5, bat: 4, ogre: 6 };
@@ -127,12 +141,12 @@ const G = (() => {
     s.wave.forEach((g, q) => { const all = Object.entries(g.u).flatMap(([f, n]) => Array(n).fill(f)); all.sort((a, b) => (FOES[a].boss || 0) - (FOES[b].boss || 0) || Math.random() - .5); const gap = Math.min(1.5, 26 / all.length); all.forEach((f, i) => s.queue.push([q * 7 + 1 + i * gap + (FOES[f].boss ? 3 : 0), f, g.at])); }); s.queue.sort((a, b) => a[0] - b[0]); s.total = s.queue.length; stale(s);
   }
   const boom = (s, k, x, y, o = {}) => { s.fx.push({ k, x, y, ...o }); if (s.fx.length > 200) s.fx.splice(0, 80); };
-  function hit(s, f, d, kind) { if (f.hp <= 0) return; if (kind === 'arrow') { d *= FOES[f.f].armor || 1; if (has(s, 'flame')) f.burn = 3; } f.hp -= d; f.flash = .12; if (f.hp <= 0) { const w = FOES[f.f].boss ? 40 : Math.max(1, Math.round(FOES[f.f].w * .8)), g = w * (has(s, 'bounty') ? 2 : 1); s.gold += g; s.stat.kills++; boom(s, 'die', f.x, f.y, { f: f.f, g }); } }
+  function hit(s, f, d, kind, o = {}) { if (f.hp <= 0) return; if (o.burn) f.burn = Math.max(f.burn || 0, o.burn); if (o.chill) f.chill = o.chill; if (kind === 'arrow') { if (!o.pierce) d *= FOES[f.f].armor || 1; if (has(s, 'flame')) f.burn = 3; } f.hp -= d; f.flash = .12; if (f.hp <= 0) { const w = FOES[f.f].boss ? 40 : Math.max(1, Math.round(FOES[f.f].w * .8)), g = w * (has(s, 'bounty') ? 2 : 1); s.gold += g; s.stat.kills++; boom(s, 'die', f.x, f.y, { f: f.f, g }); } }
   function hurtMan(s, m, d, far) { m.hp -= d * (far ? 1 - stats(s, m.u).block : 1); m.flash = .12; if (m.hp <= 0) { if (m.u !== 'p') { s.stat.lost++; s.fallen[m.u] = (s.fallen[m.u] || 0) + 1; } boom(s, 'fall', m.x, m.y, { u: m.u }); } }
-  function hurtB(s, i, d, by) { const b = s.b[i]; if (!b) return; b.hp -= d; b.flash = .12; if (by && b.k === 'wall' && has(s, 'thorn')) hit(s, by, 9 * b.lv, 'thorn'); if (b.hp <= 0) { boom(s, 'crash', i % s.n, Math.floor(i / s.n), { b: b.k }); s.ruins.push([+i, b.k, b.lv]); delete s.b[i]; stale(s); } }
+  function hurtB(s, i, d, by) { const b = s.b[i]; if (!b) return; b.hp -= d; b.flash = .12; if (by && b.k === 'wall' && has(s, 'thorn')) hit(s, by, 9 * b.lv, 'thorn'); if (b.hp <= 0) { boom(s, 'crash', i % s.n, Math.floor(i / s.n), { b: b.k }); s.ruins.push([+i, b.k, b.lv, b.f]); delete s.b[i]; stale(s); } }
   const hurtC = (s, d) => { s.castle -= d; s.hurt = 1; if (s.castle <= 0 && !s.over) { s.castle = 0; s.over = 'lost'; boom(s, 'crash', s.c, s.c, { b: 'castle' }); } };
-  const area = (s, x, y, r, d, kind) => { for (const f of s.foes) if ((kind === 'fire' || !FOES[f.f].fly) && Math.hypot(f.x - x, f.y - y) < r) hit(s, f, d, kind); };
-  function shoot(s, a, k, d, to, splash, kind) { const T = hyp(a, to) / (k === 'arrow' || k === 'magic' ? 9 : 5); s.shots.push({ k, x: a.x, y: a.y, h: a.h || 0, tx: to.x, ty: to.y, t: 0, T: Math.max(.1, T), d, to: to.id, splash, kind }); }
+  const area = (s, x, y, r, d, kind, o) => { for (const f of s.foes) if ((kind === 'fire' || !FOES[f.f].fly) && Math.hypot(f.x - x, f.y - y) < r) hit(s, f, d, kind, o); };
+  function shoot(s, a, k, d, to, splash, kind, o) { const T = hyp(a, to) / (k === 'arrow' || k === 'magic' ? 9 : 5); s.shots.push({ k, x: a.x, y: a.y, h: a.h || 0, tx: to.x, ty: to.y, t: 0, T: Math.max(.1, T), d, to: to.id, splash, kind, o }); }
   function fire(s, x, y) { if (s.phase !== 'night' || s.fire > 0) return false; const big = has(s, 'storm'); s.fire = big ? 15 : 24; s.rain = { x, y, t: .7, r: big ? 2.3 : 1.7 }; boom(s, 'rain', x, y, { r: s.rain.r }); return true; }
   function horn(s) { if (s.phase !== 'night' || s.horn > 0) return false; s.horn = 40; s.horned = 7; boom(s, 'horn', s.c, s.c); return true; }
 
@@ -147,22 +161,22 @@ const G = (() => {
       while (s.queue.length && s.queue[0][0] <= s.clock) { const [, f, at] = s.queue.shift(), B = s.beaches[at], h = FOES[f].hp * grow(s) * (FOES[f].boss ? .55 + s.night * .09 : 1); s.foes.push({ id: s.id++, f, x: B.x + (Math.random() - .5), y: B.y + (Math.random() - .5), hp: h, max: h, cd: .5, at }); if (FOES[f].boss) boom(s, 'boss', B.x, B.y, { f }); }
       if (s.rain && (s.rain.t -= dt) <= 0) { area(s, s.rain.x, s.rain.y, s.rain.r, 45 + 9 * s.night, 'fire'); boom(s, 'blast', s.rain.x, s.rain.y, { r: s.rain.r }); s.rain = null; }
       // towers
-      for (const i in s.b) { const b = s.b[i]; b.flash = Math.max(0, (b.flash || 0) - dt); if (!BUILD[b.k].range) continue; const g = gun(s, i), x = i % s.n, y = (i - x) / s.n; if (b.k === 'ice') { for (const f of s.foes) if (Math.hypot(f.x - x, f.y - y) < g.range) f.slow = Math.min(f.slow || 1, FOES[f.f].boss ? (1 + g.slow) / 2 : g.slow); continue; }
-        if ((b.cd -= dt) > 0) continue; let T = null, v = 1e9; for (const f of s.foes) { if (b.k === 'rock' && FOES[f.f].fly) continue; const d = Math.hypot(f.x - x, f.y - y); if (d < g.range) { const w = b.k === 'bow' && FOES[f.f].armor ? d + 3 : FOES[f.f].fly ? d - 2 : d; if (w < v) { v = w; T = f; } } } if (T) { b.cd = g.cd; shoot(s, { x, y, h: 34 }, b.k === 'bow' ? 'arrow' : 'rock', g.dmg, T, g.splash, b.k === 'bow' ? 'arrow' : 'rock'); } else b.cd = .15; }
+      for (const i in s.b) { const b = s.b[i]; b.flash = Math.max(0, (b.flash || 0) - dt); if (!BUILD[b.k].range) continue; const g = gun(s, i), x = i % s.n, y = (i - x) / s.n; if (b.k === 'ice') { for (const f of s.foes) if (Math.hypot(f.x - x, f.y - y) < g.range) f.slow = Math.min(f.slow || 1, FOES[f.f].boss ? (1 + g.slow) / 2 : g.slow); if (g.zap && (b.cd -= dt) <= 0) { b.cd = g.cd; let left = 3; for (const f of s.foes) if (left && Math.hypot(f.x - x, f.y - y) < g.range) { left--; boom(s, 'zap', x, y, { tx: f.x, ty: f.y }); hit(s, f, g.dmg, 'zap'); } } continue; }
+        if ((b.cd -= dt) > 0) continue; let T = null, v = 1e9; for (const f of s.foes) { if (b.k === 'rock' && FOES[f.f].fly) continue; const d = Math.hypot(f.x - x, f.y - y); if (d < g.range) { const w = b.k === 'bow' && FOES[f.f].armor ? d + 3 : FOES[f.f].fly ? d - 2 : d; if (w < v) { v = w; T = f; } } } if (T) { b.cd = g.cd; shoot(s, { x, y, h: 34 }, b.k === 'bow' ? 'arrow' : 'rock', g.dmg, T, g.splash, b.k === 'bow' ? 'arrow' : 'rock', { pierce: g.pierce, burn: g.burn, big: g.pierce || g.splash > 1.3 }); } else b.cd = .15; }
     }
     // soldiers
     const S = {}, count = {}; for (const u in UNITS) S[u] = stats(s, u);
     for (const m of s.men) {
-      const U = S[m.u], P = s.sq[m.u], k = count[m.u] = (count[m.u] || 0) + 1, a = k * 2.4, r = .32 * Math.sqrt(k), hx = P.x + Math.cos(a) * r, hy = P.y + Math.sin(a) * r, home = Math.hypot(hx - m.x, hy - m.y), haste = s.horned > 0 ? 2 : 1, far = !U.guard; m.cd -= dt * haste; let T = null;
+      const U = S[m.u], P = s.sq[m.u], k = count[m.u] = (count[m.u] || 0) + 1, a = k * 2.4, r = .38 * Math.sqrt(k), hx = P.x + Math.cos(a) * r, hy = P.y + Math.sin(a) * r, home = Math.hypot(hx - m.x, hy - m.y), haste = s.horned > 0 ? 2 : 1, far = !U.guard; m.cd -= dt * haste; let T = null;
       if (night) { let v = 1e9; for (const f of s.foes) { const F = FOES[f.f]; if (F.fly && m.u !== 'a' && m.u !== 'p') continue; const d = hyp(m, f); if (far ? d < U.range : Math.hypot(f.x - P.x, f.y - P.y) < U.guard && home < U.guard + 2 || d < 1.1) { const w = m.u === 'a' && F.armor ? d + 3 : d; if (w < v) { v = w; T = f; } } } }
-      if (T && far && home < 1.2) { if (m.cd <= 0) { m.cd = U.cd; m.dir = T.x - T.y - m.x + m.y >= 0 ? 1 : -1; m.hit = .2; { const k = { a: 'arrow', c: 'rock', p: 'magic' }[m.u]; shoot(s, m, k, U.dmg, T, U.splash, k); }; } continue; }
-      if (T && !far) { const d = hyp(m, T); if (d < U.range) { if (m.cd <= 0) { m.cd = U.cd; m.hit = .2; hit(s, T, U.dmg * (m.run ? U.charge : 1), 'sword'); } } else walk(s, m, T.x, T.y, U.spd * dt * (haste > 1 ? 1.3 : 1)); continue; }
+      if (T && far && home < 1.2) { if (m.cd <= 0) { m.cd = U.cd; m.dir = T.x - T.y - m.x + m.y >= 0 ? 1 : -1; m.hit = .2; { const k = { a: 'arrow', c: 'rock', p: 'magic' }[m.u]; shoot(s, m, k, U.dmg, T, U.splash, k, { pierce: U.W.pierce, burn: U.W.burn, chill: U.W.chill }); if (U.W.heal) { boom(s, 'heal', m.x, m.y); for (const q of s.men) if (q !== m && hyp(q, m) < 3) q.hp = Math.min(S[q.u].hp, q.hp + U.W.heal * (1 + .05 * s.night)); } }; } continue; }
+      if (T && !far) { const d = hyp(m, T); if (d < U.range) { if (m.cd <= 0) { m.cd = U.cd; m.hit = .2; const lance = m.run && U.W.lance || 1; hit(s, T, U.dmg * U.charge * lance, 'sword'); if (U.W.sweep) { const T2 = s.foes.find(f => f !== T && f.hp > 0 && !FOES[f.f].fly && hyp(m, f) < U.range + .3); if (T2) hit(s, T2, U.dmg * .6, 'sword'); } m.run = 0; m.far = 0; } } else { m.far = (m.far || 0) + U.spd * dt; if (m.far > 1.2) m.run = 1; walk(s, m, T.x, T.y, U.spd * dt * (haste > 1 ? 1.3 : 1)); } continue; }
       if (home > .12) { if (home < 1.6) walk(s, m, hx, hy, U.spd * dt); else { const q = next(s, post(s, m.u), Math.round(m.x), Math.round(m.y)); if (q) walk(s, m, q[0] + Math.cos(a) * .2, q[1] + Math.sin(a) * .2, U.spd * dt); else walk(s, m, hx, hy, U.spd * dt); } }
     }
     if (!night) return;
     // monsters
     for (const f of s.foes) {
-      const F = FOES[f.f], sp = F.spd * (f.slow || 1) * dt; f.slow = 0; f.flash = Math.max(0, (f.flash || 0) - dt); f.cd -= dt; f.go = Math.max(0, (f.go || 0) - dt); f.hit = Math.max(0, (f.hit || 0) - dt); if (f.burn > 0) { f.burn -= dt; f.hp -= 5 * dt * (1 + s.night * .06); if (f.hp <= 0) { f.hp = .01; hit(s, f, 1, 'burn'); continue; } }
+      const F = FOES[f.f], sp = F.spd * Math.min(f.slow || 1, f.chill > 0 ? F.boss ? .8 : .55 : 1) * dt; f.slow = 0; f.chill = Math.max(0, (f.chill || 0) - dt); f.flash = Math.max(0, (f.flash || 0) - dt); f.cd -= dt; f.go = Math.max(0, (f.go || 0) - dt); f.hit = Math.max(0, (f.hit || 0) - dt); if (f.burn > 0) { f.burn -= dt; f.hp -= 5 * dt * (1 + s.night * .06); if (f.hp <= 0) { f.hp = .01; hit(s, f, 1, 'burn'); continue; } }
       const g = grow(s) * F.dmg; let man = null, v = F.range || (F.fly ? .9 : F.aim === 'farm' ? .7 : F.f === 'bomber' ? 0 : 1.25); for (const m of s.men) { const d = hyp(f, m); if (m.hp > 0 && d < v) { v = d; man = m; } }
       const bump = (d => d < 2.05)(Math.max(Math.abs(f.x - s.c), Math.abs(f.y - s.c)));
       if (f.f === 'dragon') { let t = null, w = 1e9; for (const i in s.b) if (BUILD[s.b[i].k].range) { const q = { x: i % s.n, y: Math.floor(i / s.n), i }, d = hyp(f, q); if (d < w) { w = d; t = q; } } if (!t) t = { x: s.c, y: s.c }; const d = hyp(f, t); if (man && d > 1.8) t = man; if (hyp(f, t) < 1.8) { if (f.cd <= 0) { f.cd = F.cd; f.hit = .3; shoot(s, { x: f.x, y: f.y, h: 40 }, 'flame', g, t, 1, 'dragon'); } } else walkFly(f, t, sp); continue; }
@@ -179,8 +193,8 @@ const G = (() => {
     const A = s.foes; for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) { const a = A[i], b = A[j], x = a.x - b.x, y = a.y - b.y; if (x > .4 || x < -.4 || y > .4 || y < -.4) continue; const l = Math.hypot(x, y) || .01, k = (.4 - l) * .15; if (k > 0) { const X = x / l * k, Y = y / l * k; if (okay(s, a.x + X, a.y + Y) && !s.b[Math.round(a.y + Y) * s.n + Math.round(a.x + X)]) { a.x += X; a.y += Y; } if (okay(s, b.x - X, b.y - Y) && !s.b[Math.round(b.y - Y) * s.n + Math.round(b.x - X)]) { b.x -= X; b.y -= Y; } } }
     // things in the air
     for (const h of s.shots) { h.t += dt; if (h.kind !== 'dragon' && h.k !== 'rock' && h.to !== undefined) { const T = s.foes.find(f => f.id === h.to); if (T) { h.tx = T.x; h.ty = T.y; } } if (h.t < h.T) continue; h.done = 1;
-      if (h.kind === 'arrow' || h.kind === 'magic') { const T = s.foes.find(f => f.id === h.to); if (T) hit(s, T, h.d, h.kind); }
-      else if (h.kind === 'rock') { area(s, h.tx, h.ty, h.splash, h.d, 'rock'); boom(s, 'thud', h.tx, h.ty); }
+      if (h.kind === 'arrow' || h.kind === 'magic') { const T = s.foes.find(f => f.id === h.to); if (T) hit(s, T, h.d, h.kind, h.o); }
+      else if (h.kind === 'rock') { area(s, h.tx, h.ty, h.splash, h.d, 'rock', h.o); boom(s, 'thud', h.tx, h.ty); }
       else if (h.kind === 'dragon') { for (const m of s.men) if (Math.hypot(m.x - h.tx, m.y - h.ty) < 1) hurtMan(s, m, h.d, 1); const i = Math.round(h.ty) * s.n + Math.round(h.tx); if (s.b[i]) hurtB(s, i, h.d * 1.6); else if (inCastle(s, h.tx, h.ty)) hurtC(s, h.d); boom(s, 'burnt', h.tx, h.ty); }
       else if (typeof h.to === 'string') hurtB(s, +h.to.slice(1), h.d); else { const m = s.men.find(m => m.id === h.to); if (m) hurtMan(s, m, h.d, 1); } }
     s.shots = s.shots.filter(h => !h.done); s.men = s.men.filter(m => m.hp > 0); s.foes = s.foes.filter(f => f.hp > 0);
@@ -189,12 +203,12 @@ const G = (() => {
   const walkFly = (f, t, d) => { const l = hyp(f, t) || 1; f.dir = t.x - t.y - f.x + f.y >= 0 ? 1 : -1; f.x += (t.x - f.x) / l * d; f.y += (t.y - f.y) / l * d; f.go = .2; };
   function burst(s, f, d) { boom(s, 'blast', f.x, f.y, { r: 1.3 }); for (const i in s.b) if (Math.hypot(i % s.n - f.x, Math.floor(i / s.n) - f.y) < 1.5) hurtB(s, +i, d); for (const m of s.men) if (hyp(m, f) < 1.2) hurtMan(s, m, d * .25); if (Math.max(Math.abs(f.x - s.c), Math.abs(f.y - s.c)) < 2.3) hurtC(s, d * .4); f.hp = 0; }
   function dawn(s) {
-    s.phase = 'day'; s.shots = []; s.rain = null; if (has(s, 'mason')) for (const [i, k, lv] of s.ruins) if (!s.b[i]) s.b[i] = { k, lv, cd: 0 }; const broke = s.ruins.length; if (has(s, 'brave')) for (const u in s.fallen) for (let q = Math.ceil(s.fallen[u] / 2); q > 0; q--) enlist(s, u);
+    s.phase = 'day'; s.shots = []; s.rain = null; if (has(s, 'mason')) for (const [i, k, lv, f] of s.ruins) if (!s.b[i]) s.b[i] = { k, lv, f, cd: 0 }; const broke = s.ruins.length; if (has(s, 'brave')) for (const u in s.fallen) for (let q = Math.ceil(s.fallen[u] / 2); q > 0; q--) enlist(s, u);
     for (const i in s.b) { s.b[i].hp = maxHp(s, s.b[i]); s.b[i].flash = 0; } if (!s.men.some(m => m.u === 'p')) enlist(s, 'p'); for (const m of s.men) m.hp = stats(s, m.u).hp; s.castle = Math.min(600, s.castle + 120); const g = income(s); s.gold += g; s.news = { g, broke, lost: Object.values(s.fallen).reduce((a, b) => a + b, 0) }; stale(s); boom(s, 'dawn', s.c, s.c, { g });
     if (s.night === s.nights && !s.endless) { s.over = 'won'; return; } if (s.night % 3 === 2) { const a = Object.keys(BOONS).filter(b => !has(s, b)); s.offer = []; while (s.offer.length < 3 && a.length) s.offer.push(a.splice(rnd(a.length), 1)[0]); if (!s.offer.length) s.offer = null; } s.night++; s.wave = plan(s);
   }
   function choose(s, b) { if (!s.offer?.includes(b)) return false; s.boons.push(b); s.offer = null; return true; }
   const onward = s => { s.over = null; s.endless = 1; s.night++; s.wave = plan(s); };
-  return { WATER, GRASS, FOREST, ROCK, HILL, GOLD, SOIL, BRIDGE, SIZES, LEVEL, UNITS, PERKS, preset, spent, BUILD, FOES, BOONS, newGame, stats, cap, crowd, train, order, spot, fits, can, build, upCost, upgrade, refund, remove, pays, income, gun, maxHp, begin, step, fire, horn, choose, onward, route, inCastle, open, sides, has, stale };
+  return { WATER, GRASS, FOREST, ROCK, HILL, GOLD, SOIL, BRIDGE, SIZES, LEVEL, UNITS, PERKS, GEAR, FORMS, gear, preset, spent, BUILD, FOES, BOONS, newGame, stats, cap, crowd, train, order, spot, fits, can, build, upCost, upgrade, refund, remove, pays, income, gun, maxHp, begin, step, fire, horn, choose, onward, route, inCastle, open, sides, has, stale };
 })();
 if (typeof module !== 'undefined') module.exports = G;
