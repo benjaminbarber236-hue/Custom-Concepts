@@ -5,7 +5,7 @@ const Art = (() => {
   const look = { army: '#2257c9', gown: '#1f8f98', hair: '#2a1c16' }; let onload = () => { };
   const one = n => wait[n] ||= new Promise(ok => { const i = new Image(); i.onload = () => { img[n] = i; ok(1); }; i.onerror = () => { delete wait[n]; ok(0); }; i.src = `img/${n}.webp`; });
   const layers = n => n.startsWith('princess') ? [n, n + '-t', n + '-h'] : n.startsWith('face') ? [n, n + '-g', n + '-h'] : OWN.has(n) ? [n, n + '-t'] : [n];
-  const load = (...l) => Promise.all(l.flatMap(layers).map(one)).then(r => { onload(); return r.every(Boolean); }), ready = n => layers(n).every(k => img[k]);
+  const load = (...l) => Promise.all(l.flatMap(layers).map(one)).then(r => { const ok = r.every(Boolean); if (ok) onload(); return ok; }), ready = n => layers(n).every(k => img[k]);
   // a grey layer, multiplied by a colour, laid over the picture
   function wash(g, layer, col, k = 1) { const c = document.createElement('canvas'); c.width = layer.width; c.height = layer.height; const q = c.getContext('2d'); q.drawImage(layer, 0, 0); q.globalCompositeOperation = 'multiply'; q.fillStyle = col; q.fillRect(0, 0, c.width, c.height); q.globalCompositeOperation = 'destination-in'; q.drawImage(layer, 0, 0); g.globalAlpha = k; g.drawImage(c, 0, 0); g.globalAlpha = 1; c.width = 1; }
   function get(n) { // the finished picture, in the player's colours
@@ -20,7 +20,7 @@ const Art = (() => {
   const pic = (n, cls = '') => `<canvas class="pic ${cls}" data-pic="${n}" aria-hidden="true"></canvas>`;
   function fill(root) {
     for (const c of root.querySelectorAll('canvas[data-pic]')) {
-      const n = c.dataset.pic, un = ATLAS.units[n], b = un || ATLAS.world[n]; if (!b) continue; const R = Math.min(2, devicePixelRatio || 1), W = c.clientWidth || 60, H = c.clientHeight || 44; c.width = W * R; c.height = H * R; const g = c.getContext('2d'), v = un ? FOCUS[n] || [-27, -66, 54, 74] : null; if (!un) { const q = VIEW[n.replace(/[-\d].*/, '')]; const [x, y, w, h] = q || b.slice(4), k = Math.min(W / w, H / h) * R; g.setTransform(k, 0, 0, k, W * R / 2 - (x + w / 2) * k, H * R / 2 - (y + h / 2) * k); put(g, n, 0, 0); }
+      const n = c.dataset.pic, un = ATLAS.units[n], b = un || ATLAS.world[n]; if (!b) continue; if (!ready(un ? n : 'world')) { load(un ? n : 'world'); continue; } const R = Math.min(2, devicePixelRatio || 1), W = c.clientWidth || 60, H = c.clientHeight || 44; c.width = W * R; c.height = H * R; const g = c.getContext('2d'), v = un ? FOCUS[n] || [-27, -66, 54, 74] : null; if (!un) { const q = VIEW[n.replace(/[-\d].*/, '')]; const [x, y, w, h] = q || b.slice(4), k = Math.min(W / w, H / h) * R; g.setTransform(k, 0, 0, k, W * R / 2 - (x + w / 2) * k, H * R / 2 - (y + h / 2) * k); put(g, n, 0, 0); }
       else { const [x, y, w, h] = v, k = Math.min(W / w, H / h) * R; g.setTransform(k, 0, 0, k, W * R / 2 - (x + w / 2) * k, H * R / 2 - (y + h / 2) * k); unit(g, n, n.startsWith('princess') || n === 'knight2' ? 1 : /rider|cata|wolf|dragon/.test(n) ? 0 : 1, 0, 0, 0); }
       c.dataset.done = 1;
     }
