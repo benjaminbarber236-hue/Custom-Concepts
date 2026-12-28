@@ -1,0 +1,9 @@
+// node tools/simulate.js [games] [level] : plays whole games. "you" is seat 0, played in different ways.
+const R = require('../js/rules.js'), N = +process.argv[2] || 20, lv = process.argv[3] || 'normal';
+const only = k => s => { for (const c of R.towns(s, 0)) if (R.canTrain(s, c, k)) { R.train(s, c, k); return 1; } return 0; };
+const styles = {
+  careful: s => { const l = s.level; s.level = 'hard'; const o = R.think(s); s.level = l; return o; }, // plays like a good player, same income as you
+  random: (s, r) => { const c = [], me = s.men.filter(m => m.p === 0); for (const m of me) { for (const t of R.moves(s, m)) c.push(() => R.move(s, m, t)); for (const e of R.targets(s, m)) c.push(() => R.fight(s, m, e)); } for (const t of R.towns(s, 0)) { for (const k of R.KINDS) if (R.canTrain(s, t, k)) c.push(() => R.train(s, t, k)); if (t.grow) R.grow(s, t, R.GROW[t.grow][0].id); } for (const t of Object.values(s.map)) if (R.canWork(s, t)) c.push(() => R.work(s, t)); if (!c.length || r() < .06) return null; c[Math.floor(r() * c.length)](); return 1; },
+  idle: () => null
+};
+for (const [n, f] of Object.entries(styles)) { let win = 0, L = [], why = {}, who = [0, 0, 0], T = [], bad = 0; for (let g = 0; g < N; g++) { const s = R.newGame({ who: g % 3, level: lv, seed: 1000 + g * 31 }); let i = 0; while (!s.over && i++ < 200) { let a = 0; while (a++ < 150) { const o = s.turn === 0 ? f(s, Math.random) : R.think(s); if (!o || s.over) break; } if (a > 149) bad++; R.end(s); } L.push(s.round); T.push(s.men.length); why[s.over?.why] = (why[s.over?.why] || 0) + 1; if (s.over?.p === 0) { win++; who[g % 3]++; } } L.sort((a, b) => a - b); console.log(n.padEnd(8), `won ${win}/${N}`, 'by princess', who.join(' '), 'rounds', L[0], L[N >> 1], L[N - 1], JSON.stringify(why), bad ? 'STUCK ' + bad : ''); }
