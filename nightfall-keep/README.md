@@ -12,5 +12,5 @@ A build-and-defend game. Open `index.html` in a browser. There is no build step.
 - If the castle falls, you can try the same night again.
 
 `js/rules.js` holds all rules (runs in Node), `js/art.js` loads, colors and draws the pictures in `img/`, `js/atlas.js` says where each one sits, `js/app.js` is the page.
-The pictures were rendered in 3D. People are built from the MakeHuman base mesh, clothes and hair (CC0).
+The princess portraits (`img/face*`) were painted with an AI image model (DreamShaper XL Lightning, OpenRAIL++ license). The other pictures were rendered in 3D. People are built from the MakeHuman base mesh, clothes and hair (CC0).
 `node tools/simulate.js [games] [smart|idle|towers|men|greedy|nowalls|nopowers|still] [size] [level] [points] [weapons] [tower form]` checks difficulty.
