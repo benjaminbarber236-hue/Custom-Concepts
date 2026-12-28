@@ -59,7 +59,7 @@
 
   /* ---------- drawing ---------- */
   function draw(dt) {
-    g.setTransform(D, 0, 0, D, 0, 0); g.imageSmoothingQuality = 'high'; if (!IMG.field || !s) { g.fillStyle = '#1a1410'; g.fillRect(0, 0, W, H); return; }
+    g.setTransform(D, 0, 0, D, 0, 0); g.imageSmoothingQuality = 'high'; if (!IMG.field || !IMG.ground || !s) { g.fillStyle = '#1a1410'; g.fillRect(0, 0, W, H); return; }
     if (shake > .3) { g.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake *= Math.pow(.002, dt); }
     const f = IMG.field, top = GY - 58 * S, k = Math.max((top + 60) / (f.height * .84), (W * 1.12) / f.width), fw = f.width * k, p = (cam - span() / 2 + 60) / Math.max(1, R.L + 120 - span()); g.drawImage(f, -Math.max(0, Math.min(1, p)) * (fw - W) - 0, top + 60 - f.height * .84 * k, fw, f.height * k);
     const q = IMG.ground, gh = H - top + 40, gw = gh * q.width / q.height, off = ((X(0) % gw) + gw) % gw; for (let x = off - gw; x < W + 30; x += gw) g.drawImage(q, x, top - 24, gw + 1, gh);
